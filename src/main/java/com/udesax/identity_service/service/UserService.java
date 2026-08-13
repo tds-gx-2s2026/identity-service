@@ -68,7 +68,6 @@ public class UserService {
         user.setEmail(normalizedEmail);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
         user.setDisplayName(displayName);
-        user.setHandle(username);
         user.setUsername(username);
         user.setTermsAccepted(true);
         user.setTermsAcceptedAt(Instant.now());

@@ -26,8 +26,8 @@ public class User {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
-    @Column(nullable = false, unique = true)
-    private String handle;
+    @Column(name = "username", nullable = false, unique = true)
+    private String username;
 
     @Column(name = "display_name")
     private String displayName;
@@ -46,9 +46,18 @@ public class User {
     @Column(name = "terms_accepted_at")
     private Instant termsAcceptedAt;
 
-    @Column(name = "username", nullable = false, unique = true)
-    private String username;
-
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified;
+
+    @Column(name = "password_reset_token")
+    private String passwordResetToken;
+
+    @Column(name = "password_reset_token_expires_at")
+    private Instant passwordResetTokenExpiresAt;
+
+    @Column(name = "password_reset_request_count")
+    private int passwordResetRequestCount = 0;
+
+    @Column(name = "password_reset_window_start")
+    private Instant passwordResetWindowStart;
 }
