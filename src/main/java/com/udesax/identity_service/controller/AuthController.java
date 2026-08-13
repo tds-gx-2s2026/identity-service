@@ -1,0 +1,41 @@
+package com.udesax.identity_service.controller;
+
+import com.udesax.identity_service.dto.RegisterRequest;
+import com.udesax.identity_service.dto.ResendVerificationRequest;
+import com.udesax.identity_service.service.UserService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final UserService userService;
+
+    @PostMapping("/register")
+    public ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request) {
+        userService.register(request.email(), request.password(), request.username(),
+                request.displayName(), request.termsAccepted());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(Map.of("message", "Usuario registrado; revisá tu email para validar la cuenta"));
+    }
+
+    @PostMapping("/verify-email")
+    public ResponseEntity<Map<String, String>> verifyEmail(@RequestParam String token) {
+        userService.verifyEmail(token);
+        return ResponseEntity.ok(Map.of("message", "Email verificado correctamente"));
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Map<String, String>> resendVerification(
+            @Valid @RequestBody ResendVerificationRequest request) {
+        userService.resendVerification(request.email());
+        return ResponseEntity.ok(Map.of("message", "Si la cuenta existe, se envió un nuevo token"));
+    }
+}
