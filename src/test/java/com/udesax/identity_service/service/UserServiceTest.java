@@ -2,6 +2,7 @@ package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
+import com.udesax.identity_service.exception.InvalidEmailFormatException;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,6 +59,25 @@ class UserServiceTest {
                 .isInstanceOf(EmailAlreadyExistsException.class);
 
         // Verificamos que nunca se llegó a guardar (sin duplicados colados)
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void alRegistrarConEmailNuevo_seGuardaNormalizadoAMinusculas() {
+        when(userRepository.existsByEmail("ana@udesa.edu.ar")).thenReturn(false);
+        when(passwordEncoder.encode("Password123")).thenReturn("hash-simulado");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        User resultado = userService.register("Ana@UDESA.edu.ar", "Password123", "@ana", "Ana");
+
+        assertThat(resultado.getEmail()).isEqualTo("ana@udesa.edu.ar");
+    }
+
+    @Test
+    void alRegistrarConEmailMalFormado_lanzaExcepcion() {
+        assertThatThrownBy(() -> userService.register("esto-no-es-un-email", "Password123", "@ana", "Ana"))
+                .isInstanceOf(InvalidEmailFormatException.class);
+
         verify(userRepository, never()).save(any(User.class));
     }
 }
