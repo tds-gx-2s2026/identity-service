@@ -19,7 +19,7 @@ public class UserService {
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
-    public User register(String email, String rawPassword, String handle, String displayName) {
+    public User register(String email, String rawPassword, String username, String displayName) {
         if (!EMAIL_PATTERN.matcher(email).matches()) {
             throw new InvalidEmailFormatException(email);
         }
@@ -33,9 +33,10 @@ public class UserService {
         User user = new User();
         user.setEmail(normalizedEmail);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
-        user.setHandle(handle);
         user.setDisplayName(displayName);
+        user.setUsername(username);
 
         return userRepository.save(user);
+
     }
 }

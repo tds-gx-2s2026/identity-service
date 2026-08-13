@@ -39,4 +39,7 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
+
+    @Column(name = "username", nullable = false, unique = true)
+    private String username;
 }
