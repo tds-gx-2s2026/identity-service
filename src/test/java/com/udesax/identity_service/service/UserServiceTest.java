@@ -1,6 +1,7 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.EmailAlreadyExistsException;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,7 +12,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import com.udesax.identity_service.exception.EmailAlreadyExistsException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
@@ -38,5 +46,18 @@ class UserServiceTest {
         // Assert: verificamos el resultado esperado
         assertThat(resultado.getPasswordHash()).isEqualTo("hash-simulado");
         assertThat(resultado.getPasswordHash()).isNotEqualTo("Password123");
+    }
+
+    @Test
+    void alRegistrar_conEmailDuplicado_esCaseInsensitive_lanzaExcepcion() {
+        // Arrange: el repo "ya tiene" este email guardado en minúsculas
+        when(userRepository.existsByEmail("ana@udesa.edu.ar")).thenReturn(true);
+
+        // Act + Assert: intentamos registrar con mayúsculas distintas
+        assertThatThrownBy(() -> userService.register("Ana@UDESA.edu.ar", "Password123", "@ana", "Ana"))
+                .isInstanceOf(EmailAlreadyExistsException.class);
+
+        // Verificamos que nunca se llegó a guardar (sin duplicados colados)
+        verify(userRepository, never()).save(any(User.class));
     }
 }
