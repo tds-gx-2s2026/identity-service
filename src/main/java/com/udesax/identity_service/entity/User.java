@@ -26,11 +26,11 @@ public class User {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
-    @Column(nullable = false, unique = true)
-    private String handle;
-
     @Column(name = "display_name")
     private String displayName;
+
+    @Column(columnDefinition = "TEXT")
+    private String bio;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

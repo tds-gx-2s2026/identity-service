@@ -26,8 +26,7 @@ class UserTermsAcceptancePersistenceTest {
         User user = new User();
         user.setEmail(uniqueValue + "@udesa.edu.ar");
         user.setPasswordHash("hash-simulado");
-        user.setHandle("@" + uniqueValue.substring(0, 8));
-        user.setUsername("@" + uniqueValue.substring(9, 17));
+        user.setUsername("@" + uniqueValue.substring(0, 8));
         user.setTermsAccepted(true);
         user.setTermsAcceptedAt(acceptedAt);
 
