@@ -1,6 +1,7 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.TooManyPasswordResetRequestsException;
 import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ import java.util.UUID;
 public class PasswordResetService {
 
     private static final Duration TOKEN_VALIDITY = Duration.ofMinutes(10);
+    private static final int MAX_RESET_REQUESTS_PER_DAY = 3;
 
     private final UserRepository userRepository;
 
@@ -26,8 +28,23 @@ public class PasswordResetService {
         }
 
         User user = maybeUser.get();
+        Instant now = Instant.now();
+
+        boolean windowExpired = user.getPasswordResetWindowStart() == null
+                || Duration.between(user.getPasswordResetWindowStart(), now).toHours() >= 24;
+
+        if (windowExpired) {
+            user.setPasswordResetWindowStart(now);
+            user.setPasswordResetRequestCount(0);
+        }
+
+        if (user.getPasswordResetRequestCount() >= MAX_RESET_REQUESTS_PER_DAY) {
+            throw new TooManyPasswordResetRequestsException(email);
+        }
+
+        user.setPasswordResetRequestCount(user.getPasswordResetRequestCount() + 1);
         user.setPasswordResetToken(UUID.randomUUID().toString());
-        user.setPasswordResetTokenExpiresAt(Instant.now().plus(TOKEN_VALIDITY));
+        user.setPasswordResetTokenExpiresAt(now.plus(TOKEN_VALIDITY));
 
         userRepository.save(user);
     }

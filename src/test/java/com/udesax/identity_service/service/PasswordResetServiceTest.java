@@ -1,6 +1,7 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.TooManyPasswordResetRequestsException;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +20,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import com.udesax.identity_service.exception.TooManyPasswordResetRequestsException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @ExtendWith(MockitoExtension.class)
 class PasswordResetServiceTest {
@@ -50,6 +53,21 @@ class PasswordResetServiceTest {
         when(userRepository.findByEmail("noexiste@udesa.edu.ar")).thenReturn(Optional.empty());
 
         passwordResetService.requestPasswordReset("noexiste@udesa.edu.ar");
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void alPedirResetSuperandoElLimiteDiario_lanzaExcepcion() {
+        User user = new User();
+        user.setEmail("ana@udesa.edu.ar");
+        user.setPasswordResetRequestCount(3);
+        user.setPasswordResetWindowStart(Instant.now());
+
+        when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> passwordResetService.requestPasswordReset("ana@udesa.edu.ar"))
+                .isInstanceOf(TooManyPasswordResetRequestsException.class);
 
         verify(userRepository, never()).save(any(User.class));
     }
