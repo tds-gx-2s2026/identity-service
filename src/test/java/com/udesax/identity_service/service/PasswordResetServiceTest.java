@@ -71,4 +71,20 @@ class PasswordResetServiceTest {
 
         verify(userRepository, never()).save(any(User.class));
     }
+
+    @Test
+    void alPedirResetConVentanaVencida_reiniciaElContadorYPermiteElPedido() {
+        User user = new User();
+        user.setEmail("ana@udesa.edu.ar");
+        user.setPasswordResetRequestCount(3);
+        user.setPasswordResetWindowStart(Instant.now().minus(Duration.ofHours(25)));
+
+        when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        passwordResetService.requestPasswordReset("ana@udesa.edu.ar");
+
+        assertThat(user.getPasswordResetRequestCount()).isEqualTo(1);
+        assertThat(user.getPasswordResetToken()).isNotNull();
+    }
 }
