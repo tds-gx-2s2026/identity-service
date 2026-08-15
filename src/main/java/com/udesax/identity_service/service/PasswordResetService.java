@@ -1,9 +1,13 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
+import com.udesax.identity_service.exception.PasswordResetTokenExpiredException;
+import com.udesax.identity_service.exception.PasswordResetTokenNotFoundException;
 import com.udesax.identity_service.exception.TooManyPasswordResetRequestsException;
 import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -19,12 +23,13 @@ public class PasswordResetService {
     private static final int MAX_RESET_REQUESTS_PER_DAY = 3;
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public void requestPasswordReset(String email) {
         Optional<User> maybeUser = userRepository.findByEmail(email.toLowerCase());
 
         if (maybeUser.isEmpty()) {
-            return; // CA.4: no revelar si la cuenta existe o no
+            return;
         }
 
         User user = maybeUser.get();
@@ -46,6 +51,29 @@ public class PasswordResetService {
         user.setPasswordResetToken(UUID.randomUUID().toString());
         user.setPasswordResetTokenExpiresAt(now.plus(TOKEN_VALIDITY));
 
+        userRepository.save(user);
+    }
+
+    public void resetPassword(String token, String newPassword) {
+        User user = userRepository.findByPasswordResetToken(token)
+                .orElseThrow(PasswordResetTokenNotFoundException::new);
+
+        if (user.getPasswordResetTokenExpiresAt().isBefore(Instant.now())) {
+            throw new PasswordResetTokenExpiredException();
+        }
+
+        PasswordPolicy.validate(newPassword);
+
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw new NewPasswordSameAsCurrentException();
+        }
+
+        // CA.7: TODO revocar tokens JWT activos del usuario (bloqueado hasta que exista
+        // H2/JWT)
+
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setPasswordResetToken(null);
+        user.setPasswordResetTokenExpiresAt(null);
         userRepository.save(user);
     }
 }
