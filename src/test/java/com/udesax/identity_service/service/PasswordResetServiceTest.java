@@ -1,0 +1,43 @@
+package com.udesax.identity_service.service;
+
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.repository.UserRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class PasswordResetServiceTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @InjectMocks
+    private PasswordResetService passwordResetService;
+
+    @Test
+    void alPedirReset_generaTokenConVigenciaDe10Minutos() {
+        User user = new User();
+        user.setEmail("ana@udesa.edu.ar");
+
+        when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        passwordResetService.requestPasswordReset("ana@udesa.edu.ar");
+
+        assertThat(user.getPasswordResetToken()).isNotNull();
+        assertThat(user.getPasswordResetTokenExpiresAt())
+                .isAfter(Instant.now())
+                .isBeforeOrEqualTo(Instant.now().plus(Duration.ofMinutes(10)));
+    }
+}
