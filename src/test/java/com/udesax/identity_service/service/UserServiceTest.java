@@ -95,9 +95,33 @@ class UserServiceTest {
 
     @Test
     void alRegistrarConUsernameDuplicado_lanzaExcepcion() {
-        when(userRepository.existsByUsernameIgnoreCase("@ana")).thenReturn(true);
+        when(userRepository.existsByUsernameNormalized("@ana")).thenReturn(true);
         assertThatThrownBy(() -> register(true)).isInstanceOf(UsernameAlreadyExistsException.class);
         verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void alRegistrar_conUsernameDuplicadoCaseInsensitive_lanzaExcepcion() {
+        when(userRepository.existsByEmail("john@udesa.edu.ar")).thenReturn(false);
+        when(userRepository.existsByUsernameNormalized("@johndoe")).thenReturn(true);
+        assertThatThrownBy(() -> userService.register(
+                "john@udesa.edu.ar", "Password123", "@JohnDoe", "John", true))
+                .isInstanceOf(UsernameAlreadyExistsException.class);
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void alRegistrar_preservaCapitalizacionDisplayYNormalizaParaUnicidad() {
+        when(userRepository.existsByEmail("john@udesa.edu.ar")).thenReturn(false);
+        when(userRepository.existsByUsernameNormalized("@johndoe")).thenReturn(false);
+        when(passwordEncoder.encode("Password123")).thenReturn("hash-simulado");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        User resultado = userService.register(
+                "john@udesa.edu.ar", "Password123", "@JohnDoe", "John", true);
+
+        assertThat(resultado.getUsername()).isEqualTo("@JohnDoe");
+        assertThat(resultado.getUsernameNormalized()).isEqualTo("@johndoe");
     }
 
     @Test
@@ -171,7 +195,7 @@ class UserServiceTest {
 
     private void prepareSuccessfulRegistration() {
         when(userRepository.existsByEmail("ana@udesa.edu.ar")).thenReturn(false);
-        when(userRepository.existsByUsernameIgnoreCase("@ana")).thenReturn(false);
+        when(userRepository.existsByUsernameNormalized("@ana")).thenReturn(false);
         when(passwordEncoder.encode("Password123")).thenReturn("hash-simulado");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
     }
