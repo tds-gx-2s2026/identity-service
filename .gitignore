@@ -31,3 +31,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Local design docs (spec + plans) — keep out of history
+docs/superpowers/
+
+# Local environment secrets (keep .env.sample tracked as the template)
+.env
