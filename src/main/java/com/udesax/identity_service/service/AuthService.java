@@ -6,6 +6,7 @@ import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
+import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -59,6 +61,25 @@ public class AuthService {
         user.setLockedUntil(null);
         userRepository.save(user);
 
+        return issueTokens(user);
+    }
+
+    public TokenPair refresh(String rawRefreshToken) {
+        // 1. validar el refresh token -> userId (lanza si falta/expiró/revocado)
+        UUID userId = refreshTokenService.validateAndGetUserId(rawRefreshToken);
+
+        // 2. cargar el usuario (caso borde: no existe)
+        User user = userRepository.findById(userId)
+                .orElseThrow(InvalidRefreshTokenException::new);
+
+        // 3. re-chequear estado: un suspendido no puede seguir refrescando
+        if (user.getStatus() == AccountStatus.SUSPENDED
+                || user.getStatus() == AccountStatus.DELETED) {
+            throw new AccountSuspendedException();
+        }
+
+        // 4. rotación: revocar el viejo y 5. emitir un par nuevo
+        refreshTokenService.revoke(rawRefreshToken);
         return issueTokens(user);
     }
 

@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -61,7 +62,7 @@ class AuthServiceTest {
         when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.empty());
         when(userRepository.findByUsernameNormalized("ana@udesa.edu.ar")).thenReturn(Optional.empty());
 
-        // Act + Assert: mensaje genérico (CA.3)
+        // Act + Assert: mensaje genérico
         assertThatThrownBy(() -> authService.login("ana@udesa.edu.ar", "Password123"))
                 .isInstanceOf(InvalidCredentialsException.class);
     }
@@ -171,5 +172,43 @@ class AuthServiceTest {
         TokenPair pair = authService.login("@ana", "Password123");
 
         assertThat(pair.accessToken()).isEqualTo("access-jwt");
+    }
+
+    @Test
+    void refresh_tokenValido_rotaYDevuelveNuevoPar() {
+        User user = activeVerifiedUser();
+        when(refreshTokenService.validateAndGetUserId("old-refresh")).thenReturn(user.getId());
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(jwtService.generateAccessToken(user)).thenReturn("nuevo-access");
+        when(refreshTokenService.issue(user)).thenReturn("nuevo-refresh");
+
+        TokenPair pair = authService.refresh("old-refresh");
+
+        assertThat(pair.accessToken()).isEqualTo("nuevo-access");
+        assertThat(pair.refreshToken()).isEqualTo("nuevo-refresh");
+        verify(refreshTokenService).revoke("old-refresh"); // rotación: el viejo se revoca
+    }
+
+    @Test
+    void refresh_usuarioSuspendido_lanzaAccountSuspended() {
+        User user = activeVerifiedUser();
+        user.setStatus(AccountStatus.SUSPENDED);
+        when(refreshTokenService.validateAndGetUserId("old-refresh")).thenReturn(user.getId());
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.refresh("old-refresh"))
+                .isInstanceOf(AccountSuspendedException.class);
+
+        verify(refreshTokenService, never()).issue(any(User.class));
+    }
+
+    @Test
+    void refresh_usuarioInexistente_lanzaInvalidRefreshToken() {
+        UUID userId = UUID.randomUUID();
+        when(refreshTokenService.validateAndGetUserId("old-refresh")).thenReturn(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.refresh("old-refresh"))
+                .isInstanceOf(com.udesax.identity_service.exception.InvalidRefreshTokenException.class);
     }
 }
