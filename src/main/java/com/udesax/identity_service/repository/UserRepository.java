@@ -12,9 +12,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmail(String email);
 
-    boolean existsByUsername(String username);
-
-    boolean existsByUsernameIgnoreCase(String username);
+    boolean existsByUsernameNormalized(String usernameNormalized);
 
     Optional<User> findByPasswordResetToken(String passwordResetToken);
 }

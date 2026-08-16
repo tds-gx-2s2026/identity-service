@@ -17,7 +17,6 @@ import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-
 import java.time.Instant;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -57,7 +56,10 @@ public class UserService {
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new EmailAlreadyExistsException(normalizedEmail);
         }
-        if (userRepository.existsByUsernameIgnoreCase(username)) {
+
+        String normalizedUsername = username.toLowerCase();
+
+        if (userRepository.existsByUsernameNormalized(normalizedUsername)) {
             throw new UsernameAlreadyExistsException(username);
         }
 
@@ -66,6 +68,7 @@ public class UserService {
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
         user.setDisplayName(displayName);
         user.setUsername(username);
+        user.setUsernameNormalized(normalizedUsername);
         user.setTermsAccepted(true);
         user.setTermsAcceptedAt(Instant.now());
 
