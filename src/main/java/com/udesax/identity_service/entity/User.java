@@ -37,6 +37,9 @@ public class User {
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
 
-    @Column(name = "username", nullable = false, unique = true)
+    @Column(name = "username", nullable = false)
     private String username;
+
+    @Column(name = "username_normalized", nullable = false, unique = true)
+    private String usernameNormalized;
 }
