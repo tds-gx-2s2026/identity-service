@@ -28,7 +28,6 @@ public class UserService {
     private static final Pattern EMAIL_PATTERN = Pattern.compile(
             "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^@[A-Za-z0-9_]{3,14}$");
-    private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[A-Z])(?=.*\\d).{8,}$");
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -51,9 +50,7 @@ public class UserService {
         if (!USERNAME_PATTERN.matcher(username).matches()) {
             throw new InvalidUsernameFormatException(username);
         }
-        if (!PASSWORD_PATTERN.matcher(rawPassword).matches()) {
-            throw new InvalidPasswordException();
-        }
+        PasswordPolicy.validate(rawPassword);
 
         String normalizedEmail = email.toLowerCase();
         if (userRepository.existsByEmail(normalizedEmail)) {
