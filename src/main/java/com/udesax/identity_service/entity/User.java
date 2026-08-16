@@ -36,10 +36,19 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
-
+  
     @Column(name = "username", nullable = false)
     private String username;
-
+  
     @Column(name = "username_normalized", nullable = false, unique = true)
     private String usernameNormalized;
+ 
+    @Column(name = "terms_accepted", nullable = false)
+    private boolean termsAccepted;
+
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+  
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified;
 }
