@@ -1,13 +1,13 @@
-package com.udesax.identity_service.web;
+package com.udesax.identity_service.controller;
 
-import tools.jackson.databind.ObjectMapper;
 import com.udesax.identity_service.config.SecurityConfig;
+import com.udesax.identity_service.dto.LoginRequest;
+import com.udesax.identity_service.dto.RefreshRequest;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.TokenPair;
-import com.udesax.identity_service.web.dto.LoginRequest;
-import com.udesax.identity_service.web.dto.RefreshRequest;
+import com.udesax.identity_service.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -15,6 +15,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import tools.jackson.databind.ObjectMapper;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -24,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(AuthController.class)
 @Import(SecurityConfig.class)
-class AuthControllerTest {
+class AuthLoginControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -34,6 +36,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private UserService userService;
 
     @Test
     void login_exitoso_devuelve200YTokens() throws Exception {
@@ -60,7 +65,7 @@ class AuthControllerTest {
                         .content(objectMapper.writeValueAsString(
                                 new LoginRequest("ana@udesa.edu.ar", "mala"))))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Credenciales inválidas"));
+                .andExpect(jsonPath("$.error").value("Credenciales inválidas"));
     }
 
     @Test
@@ -73,7 +78,7 @@ class AuthControllerTest {
                         .content(objectMapper.writeValueAsString(
                                 new LoginRequest("ana@udesa.edu.ar", "Password123"))))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Cuenta suspendida"));
+                .andExpect(jsonPath("$.error").value("Cuenta suspendida"));
     }
 
     @Test

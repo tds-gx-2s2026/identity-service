@@ -47,12 +47,30 @@ public class User {
     @Column(nullable = false)
     private AccountStatus status = AccountStatus.ACTIVE;
 
+    @Column(name = "terms_accepted", nullable = false)
+    private boolean termsAccepted;
+
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
     @Column(name = "email_verified", nullable = false)
-    private boolean emailVerified = false;
+    private boolean emailVerified;
 
     @Column(name = "failed_login_attempts", nullable = false)
     private int failedLoginAttempts = 0;
 
     @Column(name = "locked_until")
     private Instant lockedUntil;
+
+    @Column(name = "password_reset_token")
+    private String passwordResetToken;
+
+    @Column(name = "password_reset_token_expires_at")
+    private Instant passwordResetTokenExpiresAt;
+
+    @Column(name = "password_reset_request_count")
+    private int passwordResetRequestCount = 0;
+
+    @Column(name = "password_reset_window_start")
+    private Instant passwordResetWindowStart;
 }

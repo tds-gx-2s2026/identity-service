@@ -1,4 +1,4 @@
-package com.udesax.identity_service.web.dto;
+package com.udesax.identity_service.dto;
 
 import jakarta.validation.constraints.NotBlank;
 

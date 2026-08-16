@@ -1,0 +1,59 @@
+package com.udesax.identity_service.controller;
+
+import com.udesax.identity_service.service.UserService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AuthControllerHttpTest {
+
+    @Autowired private MockMvc mockMvc;
+    @MockitoBean private UserService userService;
+
+    @Test
+    void postRegisterEsPublicoYDevuelveCreated() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "ana@udesa.edu.ar",
+                                  "password": "Password123",
+                                  "username": "@ana",
+                                  "displayName": "Ana",
+                                  "termsAccepted": true
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.message").exists());
+
+        verify(userService).register(
+                "ana@udesa.edu.ar", "Password123", "@ana", "Ana", true);
+    }
+
+    @Test
+    void postRegisterSinAceptarTerminosDevuelveBadRequest() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "ana@udesa.edu.ar",
+                                  "password": "Password123",
+                                  "username": "@ana",
+                                  "displayName": "Ana",
+                                  "termsAccepted": false
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+}
