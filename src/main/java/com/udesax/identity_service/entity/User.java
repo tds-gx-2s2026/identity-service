@@ -43,6 +43,10 @@ public class User {
     @Column(name = "username_normalized", nullable = false, unique = true)
     private String usernameNormalized;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AccountStatus status = AccountStatus.ACTIVE;
+
     @Column(name = "terms_accepted", nullable = false)
     private boolean termsAccepted;
 
@@ -51,6 +55,12 @@ public class User {
 
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified;
+
+    @Column(name = "failed_login_attempts", nullable = false)
+    private int failedLoginAttempts = 0;
+
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
 
     @Column(name = "password_reset_token")
     private String passwordResetToken;
