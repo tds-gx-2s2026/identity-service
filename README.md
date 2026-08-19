@@ -80,6 +80,22 @@ migraciones de `src/main/resources/db/migration`. En los siguientes arranques
 solo aplica migraciones nuevas. Hibernate valida que el esquema coincida con las
 entidades, pero no modifica tablas.
 
+### Que es Flyway
+
+Flyway es una herramienta que versiona la estructura de la base de datos. Cada
+cambio se escribe en un archivo SQL numerado, por ejemplo
+`V1__create_identity_schema.sql` o `V2__add_user_avatar.sql`. Al iniciar la
+aplicacion, Flyway revisa la tabla `flyway_schema_history` y ejecuta, en orden,
+solamente las migraciones que todavia no fueron aplicadas.
+
+Esto permite que todos los integrantes del equipo y los futuros entornos de AWS
+tengan exactamente el mismo esquema. Tambien evita depender de
+`spring.jpa.hibernate.ddl-auto=update`, que puede modificar tablas
+automaticamente y sin dejar un historial claro.
+
+Una migracion que ya fue aplicada no debe editarse. Para cambiar el esquema se
+crea un archivo nuevo con la siguiente version (`V2__...sql`, `V3__...sql`, etc.).
+
 ### Uso diario
 
 Despues de la primera instalacion alcanza con ejecutar, desde la carpeta del
