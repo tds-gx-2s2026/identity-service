@@ -1,1 +1,154 @@
-# identity-service
+# Identity Service
+
+Microservicio Spring Boot de identidad y autenticacion, respaldado por PostgreSQL.
+
+Mientras el servicio no este desplegado en AWS, cada integrante del equipo debe
+ejecutar PostgreSQL localmente con Docker siguiendo esta guia. Cuando exista el
+entorno en AWS, la aplicacion usara Amazon RDS mediante variables de entorno y
+no sera necesario levantar la base local para trabajar contra ese entorno.
+
+## Como levantar el proyecto localmente
+
+### Requisitos
+
+- Git.
+- Java 17 (`java -version` debe mostrar la version 17).
+- Docker Desktop abierto y funcionando.
+
+No hace falta instalar Maven ni PostgreSQL: el repositorio incluye Maven Wrapper
+y la base se ejecuta en Docker.
+
+### Primera instalacion
+
+1. Clonar el repositorio y entrar en su carpeta:
+
+   ```bash
+   git clone https://github.com/tds-gx-2s2026/identity-service.git
+   cd identity-service
+   ```
+
+   Todos los comandos siguientes deben ejecutarse dentro de `identity-service`,
+   donde estan `docker-compose.yml` y `mvnw`.
+
+2. Crear la configuracion local a partir del ejemplo:
+
+   ```bash
+   cp .env.sample .env
+   ```
+
+   En Windows PowerShell, usar:
+
+   ```powershell
+   Copy-Item .env.sample .env
+   ```
+
+   `.env` contiene valores solamente para desarrollo local y Git lo ignora. No
+   se deben subir credenciales reales al repositorio.
+
+3. Levantar PostgreSQL:
+
+   ```bash
+   docker compose up -d postgres
+   ```
+
+4. Comprobar que la base este lista:
+
+   ```bash
+   docker compose ps
+   ```
+
+   El contenedor `identity-postgres` debe aparecer con estado `healthy`.
+
+5. Levantar la aplicacion:
+
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+
+   En Windows, usar:
+
+   ```powershell
+   .\mvnw.cmd spring-boot:run
+   ```
+
+   Cuando el log muestre `Started IdentityServiceApplication`, la API estara
+   disponible en `http://localhost:8080`. La terminal debe quedar abierta
+   mientras se use la aplicacion; `Ctrl+C` la detiene de forma segura.
+
+En el primer arranque, Flyway crea automaticamente las tablas mediante las
+migraciones de `src/main/resources/db/migration`. En los siguientes arranques
+solo aplica migraciones nuevas. Hibernate valida que el esquema coincida con las
+entidades, pero no modifica tablas.
+
+### Uso diario
+
+Despues de la primera instalacion alcanza con ejecutar, desde la carpeta del
+repositorio:
+
+```bash
+docker compose up -d postgres
+./mvnw spring-boot:run
+```
+
+Para detener solamente la aplicacion, presionar `Ctrl+C`. Para detener tambien
+PostgreSQL sin borrar sus datos:
+
+```bash
+docker compose stop
+```
+
+Para ejecutar las pruebas con PostgreSQL levantado:
+
+```bash
+./mvnw test
+```
+
+### Problemas comunes
+
+- `no configuration file provided`: la terminal no esta ubicada dentro de la
+  carpeta `identity-service`.
+- `./mvnw: no such file or directory`: entrar al repositorio con
+  `cd identity-service`. En Windows se usa `.\mvnw.cmd`.
+- PostgreSQL no aparece como `healthy`: comprobar que Docker Desktop este
+  abierto y revisar `docker compose logs postgres`.
+- El puerto `5432` ya esta ocupado: detener el PostgreSQL local u otro
+  contenedor que este usando ese puerto.
+- El puerto `8080` ya esta ocupado: cerrar la otra instancia de la aplicacion.
+
+### Reiniciar la base local
+
+El siguiente comando elimina todas las cuentas, tokens y demas datos locales, y
+recrea la base desde las migraciones:
+
+```bash
+docker compose down -v
+docker compose up -d --wait postgres
+```
+
+No usar `down -v` si se necesitan conservar los datos locales.
+
+## Despliegue en AWS
+
+Usar Amazon RDS for PostgreSQL dentro de subredes privadas. El servicio debe
+recibir las siguientes variables desde el entorno (idealmente, la credencial
+desde AWS Secrets Manager):
+
+- `DB_HOST`: endpoint de RDS, sin puerto.
+- `DB_PORT`: normalmente `5432`.
+- `DB_NAME`: nombre de la base.
+- `DB_USERNAME` y `DB_PASSWORD`: credenciales de la aplicacion.
+- `DB_POOL_SIZE`: maximo de conexiones de esta instancia del servicio.
+
+Tambien se puede definir `DATABASE_URL` con la URL JDBC completa; por ejemplo:
+
+```text
+jdbc:postgresql://mi-instancia.xxxxxx.us-east-1.rds.amazonaws.com:5432/identity_db?sslmode=require
+```
+
+El security group de RDS debe aceptar el puerto 5432 solamente desde el
+security group del servicio (ECS/EKS/EC2), nunca desde todo Internet. En
+produccion se recomienda habilitar cifrado, backups automaticos, Multi-AZ segun
+la criticidad y proteccion contra borrado.
+
+Cada cambio futuro del esquema debe agregarse como una nueva migracion (`V2__...sql`,
+`V3__...sql`, etc.); una migracion ya aplicada no se edita.
