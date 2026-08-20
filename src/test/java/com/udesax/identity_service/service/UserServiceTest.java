@@ -4,6 +4,7 @@ import com.udesax.identity_service.entity.EmailVerificationToken;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
 import com.udesax.identity_service.exception.EmailVerificationTokenExpiredException;
+import com.udesax.identity_service.exception.EmailVerificationTokenNotFoundException;
 import com.udesax.identity_service.exception.InvalidEmailFormatException;
 import com.udesax.identity_service.exception.InvalidPasswordException;
 import com.udesax.identity_service.exception.InvalidRegistrationFieldException;
@@ -174,6 +175,27 @@ class UserServiceTest {
         assertThatThrownBy(() -> userService.verifyEmail("token-expirado"))
                 .isInstanceOf(EmailVerificationTokenExpiredException.class);
         assertThat(user.isEmailVerified()).isFalse();
+    }
+
+    @Test
+    void alVerificarTokenInexistente_lanzaExcepcion() {
+        when(tokenRepository.findByToken("token-invalido")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.verifyEmail("token-invalido"))
+                .isInstanceOf(EmailVerificationTokenNotFoundException.class);
+    }
+
+    @Test
+    void alReutilizarToken_lanzaExcepcionYNoVuelveAGuardar() {
+        User user = new User();
+        EmailVerificationToken token = EmailVerificationToken.create(user, "token-usado");
+        token.markAsUsed();
+        when(tokenRepository.findByToken("token-usado")).thenReturn(Optional.of(token));
+
+        assertThatThrownBy(() -> userService.verifyEmail("token-usado"))
+                .isInstanceOf(EmailVerificationTokenNotFoundException.class);
+        verify(userRepository, never()).save(any(User.class));
+        verify(tokenRepository, never()).save(any(EmailVerificationToken.class));
     }
 
     @Test

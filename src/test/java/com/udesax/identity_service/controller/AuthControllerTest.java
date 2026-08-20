@@ -35,4 +35,13 @@ class AuthControllerTest {
         verify(userService).verifyEmail("token-vigente");
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
     }
+
+    @Test
+    void verificarEmailDesdeBrowser_delegaElTokenYDevuelveHtmlComprensible() {
+        var response = authController.verifyEmailFromBrowser("token-vigente");
+
+        verify(userService).verifyEmail("token-vigente");
+        assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(response.getBody()).contains("Email verificado correctamente");
+    }
 }

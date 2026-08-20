@@ -17,6 +17,8 @@ import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.Instant;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -81,6 +83,7 @@ public class UserService {
         return savedUser;
     }
 
+    @Transactional
     public void verifyEmail(String tokenValue) {
         EmailVerificationToken token = tokenRepository.findByToken(tokenValue)
                 .orElseThrow(EmailVerificationTokenNotFoundException::new);
