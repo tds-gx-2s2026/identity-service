@@ -133,6 +133,13 @@ Para ejecutar las pruebas con PostgreSQL levantado:
 
 ### Reiniciar la base local
 
+Si la base local fue creada por una version anterior que usaba
+`spring.jpa.hibernate.ddl-auto=update`, Flyway encontrara un esquema con tablas
+pero sin el historial de migraciones y la aplicacion no podra arrancar. Para
+esta primera adopcion de Flyway no se conservan esas bases locales: hay que
+eliminar el volumen y dejar que `V1__create_identity_schema.sql` recree el
+esquema.
+
 El siguiente comando elimina todas las cuentas, tokens y demas datos locales, y
 recrea la base desde las migraciones:
 
