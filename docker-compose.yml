@@ -3,13 +3,19 @@ services:
     image: postgres:18
     container_name: identity-postgres
     environment:
-      POSTGRES_USER: identity_user
-      POSTGRES_PASSWORD: identity_pass
-      POSTGRES_DB: identity_db
+      POSTGRES_USER: ${DB_USERNAME:-identity_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-identity_pass}
+      POSTGRES_DB: ${DB_NAME:-identity_db}
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - identity_pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
 
 volumes:
   identity_pg_data:

@@ -20,31 +20,31 @@ public class User {
     @GeneratedValue
     private UUID id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 320)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
     @Column(name = "display_name")
     private String displayName;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 32)
     private Role role = Role.USER;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
 
-    @Column(name = "username", nullable = false)
+    @Column(name = "username", nullable = false, length = 15)
     private String username;
 
-    @Column(name = "username_normalized", nullable = false, unique = true)
+    @Column(name = "username_normalized", nullable = false, unique = true, length = 15)
     private String usernameNormalized;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 32)
     private AccountStatus status = AccountStatus.ACTIVE;
 
     @Column(name = "terms_accepted", nullable = false)
