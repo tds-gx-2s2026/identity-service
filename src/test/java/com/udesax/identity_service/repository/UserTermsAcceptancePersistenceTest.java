@@ -29,6 +29,8 @@ class UserTermsAcceptancePersistenceTest {
         user.setUsername("@" + uniqueValue.substring(9, 17));
         user.setTermsAccepted(true);
         user.setTermsAcceptedAt(acceptedAt);
+        user.setUsername("@" + uniqueValue.substring(9, 17));
+        user.setUsernameNormalized(("@" + uniqueValue.substring(9, 17)).toLowerCase());
 
         User savedUser = userRepository.saveAndFlush(user);
         User recoveredUser = userRepository.findById(savedUser.getId()).orElseThrow();
