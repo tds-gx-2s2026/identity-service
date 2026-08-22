@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -116,5 +117,22 @@ class RefreshTokenServiceTest {
 
         assertThat(row.isRevoked()).isTrue();
         verify(repository).save(row);
+    }
+
+    @Test
+    void revokeAllForUser_marcaTodosLosTokensActivosComoRevocados() {
+        RefreshTokenService service = new RefreshTokenService(repository, SEVEN_DAYS_MS);
+        UUID userId = UUID.randomUUID();
+        RefreshToken token1 = new RefreshToken();
+        token1.setRevoked(false);
+        RefreshToken token2 = new RefreshToken();
+        token2.setRevoked(false);
+        when(repository.findAllByUserIdAndRevokedFalse(userId)).thenReturn(List.of(token1, token2));
+
+        service.revokeAllForUser(userId);
+
+        assertThat(token1.isRevoked()).isTrue();
+        assertThat(token2.isRevoked()).isTrue();
+        verify(repository).saveAll(List.of(token1, token2));
     }
 }

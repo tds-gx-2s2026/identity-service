@@ -38,6 +38,9 @@ class PasswordResetServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
     @InjectMocks
     private PasswordResetService passwordResetService;
 
@@ -147,6 +150,7 @@ class PasswordResetServiceTest {
     @Test
     void alResetearConDatosValidos_actualizaLaPasswordEInvalidaElToken() {
         User user = new User();
+        user.setId(java.util.UUID.randomUUID());
         user.setPasswordResetToken("token-valido");
         user.setPasswordResetTokenExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
         user.setPasswordHash("hash-viejo");
@@ -161,5 +165,6 @@ class PasswordResetServiceTest {
         assertThat(user.getPasswordHash()).isEqualTo("hash-nuevo");
         assertThat(user.getPasswordResetToken()).isNull();
         assertThat(user.getPasswordResetTokenExpiresAt()).isNull();
+        verify(refreshTokenService).revokeAllForUser(user.getId());
     }
 }

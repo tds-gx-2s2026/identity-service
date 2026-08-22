@@ -24,6 +24,7 @@ public class PasswordResetService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService refreshTokenService;
 
     public void requestPasswordReset(String email) {
         Optional<User> maybeUser = userRepository.findByEmail(email.toLowerCase());
@@ -68,8 +69,7 @@ public class PasswordResetService {
             throw new NewPasswordSameAsCurrentException();
         }
 
-        // CA.7: TODO revocar tokens JWT activos del usuario (bloqueado hasta que exista
-        // H2/JWT)
+        refreshTokenService.revokeAllForUser(user.getId());
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setPasswordResetToken(null);
