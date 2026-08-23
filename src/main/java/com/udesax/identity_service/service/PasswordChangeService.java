@@ -29,7 +29,7 @@ public class PasswordChangeService {
     private final AuthSessionService authSessionService;
     private final SecurityNotificationSender notificationSender;
 
-    @Transactional
+    @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public void change(UUID userId, ChangePasswordRequest request) {
         User user = userService.activeUserForUpdate(userId);
         Instant now = Instant.now();

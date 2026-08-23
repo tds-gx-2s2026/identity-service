@@ -4,7 +4,9 @@ import com.udesax.identity_service.dto.ChangePasswordRequest;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
+import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.repository.AuthSessionRepository;
 import com.udesax.identity_service.repository.RefreshTokenRepository;
@@ -38,8 +40,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import java.time.Instant;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -235,6 +238,54 @@ class AuthSessionLifecycleIntegrationTest {
     }
 
     @Test
+    void lockoutDeCambioDePasswordPersisteSinRevocarSesionesYExpiradoPermiteCambiar() {
+        TokenPair first = login();
+        TokenPair second = login();
+        ChangePasswordRequest wrongPassword =
+                new ChangePasswordRequest("Incorrecta123", "NuevaPassword123", "NuevaPassword123");
+
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            assertThatThrownBy(() -> passwordChangeService.change(user.getId(), wrongPassword))
+                    .isInstanceOf(InvalidCredentialsException.class);
+
+            User persisted = userRepository.findById(user.getId()).orElseThrow();
+            assertThat(persisted.getFailedPasswordChangeAttempts()).isEqualTo(attempt);
+            assertThat(persisted.getLockedUntil()).isNull();
+            assertSessionsRemainActive(first, second);
+        }
+
+        Instant thirdAttemptAt = Instant.now();
+        assertThatThrownBy(() -> passwordChangeService.change(user.getId(), wrongPassword))
+                .isInstanceOf(InvalidCredentialsException.class);
+
+        User locked = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(locked.getFailedPasswordChangeAttempts()).isZero();
+        assertThat(locked.getLockedUntil())
+                .isAfter(thirdAttemptAt.plus(Duration.ofMinutes(14)))
+                .isBefore(thirdAttemptAt.plus(Duration.ofMinutes(16)));
+        assertSessionsRemainActive(first, second);
+
+        assertThatThrownBy(() -> passwordChangeService.change(user.getId(),
+                new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123")))
+                .isInstanceOf(AccountLockedException.class);
+        User stillLocked = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(stillLocked.getLockedUntil()).isEqualTo(locked.getLockedUntil());
+        assertSessionsRemainActive(first, second);
+
+        stillLocked.setLockedUntil(Instant.now().minusSeconds(1));
+        userRepository.saveAndFlush(stillLocked);
+        passwordChangeService.change(user.getId(),
+                new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123"));
+
+        User changed = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(changed.getFailedPasswordChangeAttempts()).isZero();
+        assertThat(changed.getLockedUntil()).isNull();
+        assertThat(passwordEncoder.matches("NuevaPassword123", changed.getPasswordHash())).isTrue();
+        assertInvalid(first);
+        assertInvalid(second);
+    }
+
+    @Test
     void softDeleteSuspensionYReactivacionNoRevivenSesiones() {
         TokenPair deletedSession = login();
         userService.deleteAccount(user.getId(), "Password123");
@@ -324,6 +375,15 @@ class AuthSessionLifecycleIntegrationTest {
 
     private TokenPair login() {
         return authService.login(user.getEmail(), "Password123");
+    }
+
+    private void assertSessionsRemainActive(TokenPair... pairs) {
+        for (TokenPair pair : pairs) {
+            assertThat(accessTokenValidationService.validate(pair.accessToken()).sub())
+                    .isEqualTo(user.getId());
+            assertThat(refreshTokenService.inspect(pair.refreshToken()).userId())
+                    .isEqualTo(user.getId());
+        }
     }
 
     private User newUser(String email, String username) {
