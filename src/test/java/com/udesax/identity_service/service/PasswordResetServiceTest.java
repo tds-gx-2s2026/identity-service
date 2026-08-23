@@ -5,7 +5,6 @@ import com.udesax.identity_service.exception.InvalidPasswordException;
 import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
 import com.udesax.identity_service.exception.PasswordResetTokenExpiredException;
 import com.udesax.identity_service.exception.PasswordResetTokenNotFoundException;
-import com.udesax.identity_service.exception.TooManyPasswordResetRequestsException;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,11 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import com.udesax.identity_service.exception.TooManyPasswordResetRequestsException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import com.udesax.identity_service.exception.PasswordResetTokenNotFoundException;
 
 @ExtendWith(MockitoExtension.class)
 class PasswordResetServiceTest {
@@ -40,6 +35,9 @@ class PasswordResetServiceTest {
 
     @Mock
     private RefreshTokenService refreshTokenService;
+
+    @Mock
+    private PasswordResetEmailSender passwordResetEmailSender;
 
     @InjectMocks
     private PasswordResetService passwordResetService;
@@ -70,7 +68,7 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    void alPedirResetSuperandoElLimiteDiario_lanzaExcepcion() {
+    void alPedirResetSuperandoElLimiteDiario_noGeneraOtroTokenNiRevelaLaCuenta() {
         User user = new User();
         user.setEmail("ana@udesa.edu.ar");
         user.setPasswordResetRequestCount(3);
@@ -78,9 +76,7 @@ class PasswordResetServiceTest {
 
         when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.of(user));
 
-        assertThatThrownBy(() -> passwordResetService.requestPasswordReset("ana@udesa.edu.ar"))
-                .isInstanceOf(TooManyPasswordResetRequestsException.class);
-
+        passwordResetService.requestPasswordReset("ana@udesa.edu.ar");
         verify(userRepository, never()).save(any(User.class));
     }
 
@@ -166,5 +162,19 @@ class PasswordResetServiceTest {
         assertThat(user.getPasswordResetToken()).isNull();
         assertThat(user.getPasswordResetTokenExpiresAt()).isNull();
         verify(refreshTokenService).revokeAllForUser(user.getId());
+    }
+
+    @Test
+    void alPedirResetPorUsernameEncuentraLaCuenta() {
+        User user = new User();
+        user.setPasswordResetRequestCount(0);
+        when(userRepository.findByEmail("@ana")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(user));
+
+        passwordResetService.requestPasswordReset("@Ana");
+
+        assertThat(user.getPasswordResetToken()).isNotBlank();
+        verify(userRepository).save(user);
+        verify(passwordResetEmailSender).sendResetLink(user.getEmail(), user.getPasswordResetToken());
     }
 }

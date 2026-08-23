@@ -39,15 +39,16 @@ class PasswordResetControllerHttpTest {
     }
 
     @Test
-    void postForgotPasswordConEmailInvalidoDevuelveBadRequest() throws Exception {
+    void postForgotPasswordAceptaUsername() throws Exception {
         mockMvc.perform(post("/auth/forgot-password")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {
-                          "email": "no-es-un-email"
+                          "identifier": "@ana"
                         }
                         """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk());
+        verify(passwordResetService).requestPasswordReset("@ana");
     }
 
     @Test

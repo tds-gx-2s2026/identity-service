@@ -4,7 +4,6 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
 import com.udesax.identity_service.exception.PasswordResetTokenExpiredException;
 import com.udesax.identity_service.exception.PasswordResetTokenNotFoundException;
-import com.udesax.identity_service.exception.TooManyPasswordResetRequestsException;
 import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,9 +24,12 @@ public class PasswordResetService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
+    private final PasswordResetEmailSender passwordResetEmailSender;
 
-    public void requestPasswordReset(String email) {
-        Optional<User> maybeUser = userRepository.findByEmail(email.toLowerCase());
+    public void requestPasswordReset(String identifier) {
+        String normalized = identifier.toLowerCase();
+        Optional<User> maybeUser = userRepository.findByEmail(normalized)
+                .or(() -> userRepository.findByUsernameNormalized(normalized));
 
         if (maybeUser.isEmpty()) {
             return;
@@ -45,7 +47,7 @@ public class PasswordResetService {
         }
 
         if (user.getPasswordResetRequestCount() >= MAX_RESET_REQUESTS_PER_DAY) {
-            throw new TooManyPasswordResetRequestsException(email);
+            return;
         }
 
         user.setPasswordResetRequestCount(user.getPasswordResetRequestCount() + 1);
@@ -53,6 +55,7 @@ public class PasswordResetService {
         user.setPasswordResetTokenExpiresAt(now.plus(TOKEN_VALIDITY));
 
         userRepository.save(user);
+        passwordResetEmailSender.sendResetLink(user.getEmail(), user.getPasswordResetToken());
     }
 
     public void resetPassword(String token, String newPassword) {

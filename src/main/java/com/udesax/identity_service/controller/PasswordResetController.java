@@ -19,7 +19,7 @@ public class PasswordResetController {
 
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        passwordResetService.requestPasswordReset(request.email());
+        passwordResetService.requestPasswordReset(request.identifier());
         return ResponseEntity.ok(Map.of("message", "Si la cuenta existe, se envió un email con instrucciones"));
     }
 

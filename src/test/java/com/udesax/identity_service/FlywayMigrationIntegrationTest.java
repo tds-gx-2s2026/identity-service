@@ -20,7 +20,7 @@ class FlywayMigrationIntegrationTest {
             new PostgreSQLContainer<>(DockerImageName.parse("postgres:18-alpine"));
 
     @Test
-    void aplicaV1EnUnaBaseVaciaYNoLaReaplicaEnElSegundoArranque() {
+    void aplicaTodasLasMigracionesEnUnaBaseVaciaYNoLasReaplica() {
         try (ConfigurableApplicationContext firstContext = startApplication()) {
             assertThat(firstContext.isActive()).isTrue();
             assertMigrationState(firstContext);
@@ -54,7 +54,15 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(1);
+        assertThat(appliedMigrations).isEqualTo(3);
         assertThat(usersTable).isEqualTo(1);
+
+        Integer profileColumns = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'users' "
+                        + "AND column_name IN ('bio', 'avatar_key', 'header_key', "
+                        + "'failed_password_change_attempts')",
+                Integer.class);
+        assertThat(profileColumns).isEqualTo(4);
     }
 }

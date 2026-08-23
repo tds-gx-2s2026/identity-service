@@ -2,6 +2,8 @@ package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.EmailVerificationToken;
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.dto.UpdateProfileRequest;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
 import com.udesax.identity_service.exception.EmailVerificationTokenExpiredException;
 import com.udesax.identity_service.exception.EmailVerificationTokenNotFoundException;
@@ -9,6 +11,8 @@ import com.udesax.identity_service.exception.InvalidEmailFormatException;
 import com.udesax.identity_service.exception.InvalidPasswordException;
 import com.udesax.identity_service.exception.InvalidRegistrationFieldException;
 import com.udesax.identity_service.exception.InvalidUsernameFormatException;
+import com.udesax.identity_service.exception.InvalidCredentialsException;
+import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.TermsNotAcceptedException;
 import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
 import com.udesax.identity_service.exception.UserNotFoundException;
@@ -17,6 +21,8 @@ import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -33,6 +39,8 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final EmailVerificationTokenRepository tokenRepository;
     private final VerificationEmailSender verificationEmailSender;
+    private final RefreshTokenService refreshTokenService;
+    private final ImageStorage imageStorage;
 
     public User register(String email, String rawPassword, String username, String displayName,
             boolean termsAccepted) {
@@ -111,6 +119,52 @@ public class UserService {
                 user, UUID.randomUUID().toString());
         tokenRepository.save(newToken);
         verificationEmailSender.sendVerificationToken(user.getEmail(), newToken.getToken());
+    }
+
+    @Transactional
+    public User updateProfile(UUID userId, UpdateProfileRequest request) {
+        User user = activeUser(userId);
+        String username = sanitize(request.username());
+        if (!USERNAME_PATTERN.matcher(username).matches()) {
+            throw new InvalidUsernameFormatException(username);
+        }
+        String normalized = username.toLowerCase();
+        if (userRepository.existsByUsernameNormalizedAndIdNot(normalized, userId)) {
+            throw new UsernameAlreadyExistsException(username);
+        }
+        user.setUsername(username);
+        user.setUsernameNormalized(normalized);
+        user.setDisplayName(sanitize(request.displayName()));
+        user.setBio(sanitize(request.bio()));
+        return userRepository.save(user);
+    }
+
+    @Transactional
+    public void deleteAccount(UUID userId, String password) {
+        User user = activeUser(userId);
+        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            throw new InvalidCredentialsException();
+        }
+        refreshTokenService.revokeAllForUser(userId);
+        imageStorage.delete(user.getAvatarKey());
+        imageStorage.delete(user.getHeaderKey());
+        user.setStatus(AccountStatus.DELETED);
+        user.setBio(null);
+        user.setAvatarKey(null);
+        user.setHeaderKey(null);
+        userRepository.save(user);
+    }
+
+    public User activeUser(UUID userId) {
+        User user = userRepository.findById(userId).orElseThrow(UserNotFoundException::new);
+        if (user.getStatus() != AccountStatus.ACTIVE) {
+            throw new AccountSuspendedException();
+        }
+        return user;
+    }
+
+    private String sanitize(String value) {
+        return value == null ? null : HtmlUtils.htmlEscape(HtmlUtils.htmlUnescape(value)).trim();
     }
 
     private void requireText(String value, String field) {

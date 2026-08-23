@@ -29,6 +29,15 @@ public class User {
     @Column(name = "display_name")
     private String displayName;
 
+    @Column(length = 160)
+    private String bio;
+
+    @Column(name = "avatar_key", length = 512)
+    private String avatarKey;
+
+    @Column(name = "header_key", length = 512)
+    private String headerKey;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private Role role = Role.USER;
@@ -61,6 +70,9 @@ public class User {
 
     @Column(name = "locked_until")
     private Instant lockedUntil;
+
+    @Column(name = "failed_password_change_attempts", nullable = false)
+    private int failedPasswordChangeAttempts = 0;
 
     @Column(name = "password_reset_token")
     private String passwordResetToken;
