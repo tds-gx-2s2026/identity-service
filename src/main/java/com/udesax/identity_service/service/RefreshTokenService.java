@@ -14,6 +14,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.List;
 
 @Service
 public class RefreshTokenService {
@@ -55,6 +56,11 @@ public class RefreshTokenService {
             repository.save(token);
         });
     }
+        public void revokeAllForUser(UUID userId) {
+        List<RefreshToken> activeTokens = repository.findAllByUserIdAndRevokedFalse(userId);
+        activeTokens.forEach(token -> token.setRevoked(true));
+        repository.saveAll(activeTokens);
+    }
 
     private String generateRawToken() {
         byte[] bytes = new byte[32];
@@ -74,5 +80,7 @@ public class RefreshTokenService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 no disponible", e);
         }
-    }
+
+}
+
 }
