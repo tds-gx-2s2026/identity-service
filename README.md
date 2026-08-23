@@ -119,6 +119,20 @@ Para ejecutar las pruebas con PostgreSQL levantado:
 ./mvnw test
 ```
 
+### Consumir endpoints privados
+
+Despues de iniciar sesion, enviar el access token en cada request protegido:
+
+```bash
+curl http://localhost:8080/ruta-privada \
+  -H "Authorization: Bearer <access-token>"
+```
+
+El servicio valida la firma y la expiracion del JWT y usa su claim `sub` (el
+UUID del usuario) como principal autenticado de Spring Security. Un endpoint
+privado responde `401 Unauthorized` si el header falta o si el token es
+invalido o esta vencido.
+
 ### Problemas comunes
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la
