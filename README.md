@@ -175,3 +175,26 @@ la criticidad y proteccion contra borrado.
 
 Cada cambio futuro del esquema debe agregarse como una nueva migracion (`V2__...sql`,
 `V3__...sql`, etc.); una migracion ya aplicada no se edita.
+
+## API de cuenta y perfil
+
+Los endpoints de cuenta requieren `Authorization: Bearer <access-token>` y toman el
+usuario exclusivamente del JWT:
+
+- `GET /users/me`: perfil propio.
+- `PATCH /users/me`: edita `username`, `displayName` y `bio` (máximo 160 caracteres).
+- `DELETE /users/me`: soft-delete confirmado con `{ "password": "..." }` y revocación
+  de todas las sesiones.
+- `PUT /users/me/password`: cambia la contraseña actual, revoca todas las sesiones y
+  envía una notificación de seguridad.
+- `PUT/DELETE /users/me/avatar`: sube o elimina el avatar (JPG/PNG, máximo 5 MB).
+- `PUT/DELETE /users/me/header`: sube o elimina la portada (JPG/PNG, máximo 10 MB).
+
+Las imágenes se validan por su firma binaria y se transfieren al storage mediante
+streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
+producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
+Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
+
+El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
+compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
+se envía por correo.

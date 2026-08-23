@@ -8,6 +8,8 @@ import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.TokenPair;
 import com.udesax.identity_service.service.UserService;
+import com.udesax.identity_service.service.JwtService;
+import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -39,6 +41,12 @@ class AuthLoginControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private UserRepository userRepository;
 
     @Test
     void login_exitoso_devuelve200YTokens() throws Exception {

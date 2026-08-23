@@ -14,6 +14,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByUsernameNormalized(String usernameNormalized);
 
+    boolean existsByUsernameNormalizedAndIdNot(String usernameNormalized, UUID id);
+
     Optional<User> findByUsernameNormalized(String usernameNormalized);
 
     Optional<User> findByPasswordResetToken(String passwordResetToken);

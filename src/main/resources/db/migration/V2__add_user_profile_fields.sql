@@ -1,0 +1,4 @@
+ALTER TABLE users
+    ADD COLUMN bio VARCHAR(160),
+    ADD COLUMN avatar_key VARCHAR(512),
+    ADD COLUMN header_key VARCHAR(512);
