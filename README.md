@@ -2,21 +2,19 @@
 
 Microservicio Spring Boot de identidad y autenticacion, respaldado por PostgreSQL.
 
-Mientras el servicio no este desplegado en AWS, cada integrante del equipo debe
-ejecutar PostgreSQL localmente con Docker siguiendo esta guia. Cuando exista el
-entorno en AWS, la aplicacion usara Amazon RDS mediante variables de entorno y
-no sera necesario levantar la base local para trabajar contra ese entorno.
+Mientras el servicio no este desplegado en AWS, cada integrante del equipo puede
+ejecutar la aplicacion y PostgreSQL con Docker Compose siguiendo esta guia. Cuando
+exista el entorno en AWS, la aplicacion usara Amazon RDS mediante variables de
+entorno y no sera necesario levantar la base local para trabajar contra ese entorno.
 
 ## Como levantar el proyecto localmente
 
 ### Requisitos
 
 - Git.
-- Java 17 (`java -version` debe mostrar la version 17).
 - Docker Desktop abierto y funcionando.
 
-No hace falta instalar Maven ni PostgreSQL: el repositorio incluye Maven Wrapper
-y la base se ejecuta en Docker.
+No hace falta instalar Java, Maven ni PostgreSQL para el flujo con containers.
 
 ### Primera instalacion
 
@@ -45,35 +43,42 @@ y la base se ejecuta en Docker.
    `.env` contiene valores solamente para desarrollo local y Git lo ignora. No
    se deben subir credenciales reales al repositorio.
 
-3. Levantar PostgreSQL:
+   Compose toma de ese archivo `APP_PORT`, las URLs publicas, los datos de
+   PostgreSQL, el tamaño del pool, `JWT_SECRET` y la configuracion SMTP. Las URLs
+   del ejemplo se derivan de `APP_PORT` y se pueden reemplazar con
+   `APP_BASE_URL` y `PASSWORD_RESET_URL`. Dentro de la red de Compose, la
+   aplicacion usa el host `postgres` y el puerto interno `5432`; `DB_PORT`
+   controla el puerto que se publica en la maquina local.
+
+   `MAIL_HOST=host.docker.internal` permite acceder desde el container a un SMTP
+   local ejecutandose en la maquina. Si la aplicacion se ejecuta fuera de Docker,
+   usar `MAIL_HOST=localhost`. `MAIL_HEALTH_ENABLED=false` evita que un SMTP local
+   opcional determine el estado general; puede activarse cuando ese servicio
+   este configurado.
+
+3. Construir la imagen y levantar la aplicacion junto con PostgreSQL:
 
    ```bash
-   docker compose up -d postgres
+   docker compose up --build --wait
    ```
 
-4. Comprobar que la base este lista:
+   Compose espera a que PostgreSQL este saludable antes de iniciar la aplicacion.
+   La primera construccion descarga las dependencias de Maven y puede demorar.
+
+4. Comprobar que ambos servicios esten saludables:
 
    ```bash
    docker compose ps
+   curl --fail http://localhost:<APP_PORT>/actuator/health
    ```
 
-   El contenedor `identity-postgres` debe aparecer con estado `healthy`.
+   Reemplazar `<APP_PORT>` por el valor configurado en `.env` (`8080` por
+   defecto). También se puede consultar el puerto efectivo con
+   `docker compose port identity-service 8080`.
 
-5. Levantar la aplicacion:
-
-   ```bash
-   ./mvnw spring-boot:run
-   ```
-
-   En Windows, usar:
-
-   ```powershell
-   .\mvnw.cmd spring-boot:run
-   ```
-
-   Cuando el log muestre `Started IdentityServiceApplication`, la API estara
-   disponible en `http://localhost:8080`. La terminal debe quedar abierta
-   mientras se use la aplicacion; `Ctrl+C` la detiene de forma segura.
+   Los servicios `identity-service` y `postgres` deben aparecer con estado
+   `healthy`; la respuesta del endpoint debe contener `"status":"UP"`. La API
+   queda disponible en `http://localhost:<APP_PORT>`.
 
 En el primer arranque, Flyway crea automaticamente las tablas mediante las
 migraciones de `src/main/resources/db/migration`. En los siguientes arranques
@@ -102,20 +107,32 @@ Despues de la primera instalacion alcanza con ejecutar, desde la carpeta del
 repositorio:
 
 ```bash
-docker compose up -d postgres
-./mvnw spring-boot:run
+docker compose up --wait
 ```
 
-Para detener solamente la aplicacion, presionar `Ctrl+C`. Para detener tambien
-PostgreSQL sin borrar sus datos:
+Para reconstruir la imagen despues de cambiar el codigo:
+
+```bash
+docker compose up --build --wait
+```
+
+Para seguir los logs de la aplicacion:
+
+```bash
+docker compose logs --follow identity-service
+```
+
+Para detener la aplicacion y PostgreSQL sin borrar sus datos:
 
 ```bash
 docker compose stop
 ```
 
-Para ejecutar las pruebas con PostgreSQL levantado:
+Quien prefiera ejecutar la aplicacion fuera de Docker necesita Java 17. Con
+PostgreSQL levantado mediante `docker compose up -d postgres`, puede usar:
 
 ```bash
+./mvnw spring-boot:run
 ./mvnw test
 ```
 
@@ -159,13 +176,14 @@ asociacion de sesion retroactiva confiable.
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la
   carpeta `identity-service`.
-- `./mvnw: no such file or directory`: entrar al repositorio con
-  `cd identity-service`. En Windows se usa `.\mvnw.cmd`.
+- `identity-service` no aparece como `healthy`: revisar
+  `docker compose logs identity-service` y comprobar las variables de `.env`.
 - PostgreSQL no aparece como `healthy`: comprobar que Docker Desktop este
   abierto y revisar `docker compose logs postgres`.
 - El puerto `5432` ya esta ocupado: detener el PostgreSQL local u otro
   contenedor que este usando ese puerto.
-- El puerto `8080` ya esta ocupado: cerrar la otra instancia de la aplicacion.
+- El puerto configurado en `APP_PORT` ya esta ocupado: cerrar la otra instancia
+  que lo usa o elegir otro valor en `.env`.
 
 ### Reiniciar la base local
 
@@ -176,12 +194,12 @@ esta primera adopcion de Flyway no se conservan esas bases locales: hay que
 eliminar el volumen y dejar que `V1__create_identity_schema.sql` recree el
 esquema.
 
-El siguiente comando elimina todas las cuentas, tokens y demas datos locales, y
-recrea la base desde las migraciones:
+El siguiente comando elimina todas las cuentas, tokens, imagenes y demas datos
+locales, y recrea la base desde las migraciones:
 
 ```bash
 docker compose down -v
-docker compose up -d --wait postgres
+docker compose up --build --wait
 ```
 
 No usar `down -v` si se necesitan conservar los datos locales.
