@@ -2,6 +2,7 @@ package com.udesax.identity_service;
 
 import com.udesax.identity_service.dto.ChangePasswordRequest;
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.EmailVerificationToken;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountLockedException;
@@ -9,6 +10,7 @@ import com.udesax.identity_service.exception.InvalidAccessTokenException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.repository.AuthSessionRepository;
+import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.RefreshTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AccessTokenValidationService;
@@ -89,6 +91,7 @@ class AuthSessionLifecycleIntegrationTest {
     @Autowired UserService userService;
     @Autowired UserRepository userRepository;
     @Autowired AuthSessionRepository authSessionRepository;
+    @Autowired EmailVerificationTokenRepository emailVerificationTokenRepository;
     @Autowired RefreshTokenRepository refreshTokenRepository;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired MockMvc mockMvc;
@@ -311,6 +314,19 @@ class AuthSessionLifecycleIntegrationTest {
     }
 
     @Test
+    void verificacionPersistidaActivaLaCuentaConOpenInViewDeshabilitado() {
+        user.setEmailVerified(false);
+        userRepository.saveAndFlush(user);
+        EmailVerificationToken token = emailVerificationTokenRepository.saveAndFlush(
+                EmailVerificationToken.create(user, "verification-token"));
+
+        userService.verifyEmail(token.getToken());
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow().isEmailVerified()).isTrue();
+        assertThat(emailVerificationTokenRepository.findById(token.getId()).orElseThrow().isUsed()).isTrue();
+    }
+
+    @Test
     void soloUnaRotacionConcurrentePuedeGanar() throws Exception {
         TokenPair pair = login();
         CountDownLatch ready = new CountDownLatch(2);
@@ -408,6 +424,7 @@ class AuthSessionLifecycleIntegrationTest {
     private void clearDatabase() {
         refreshTokenRepository.deleteAll();
         authSessionRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 }

@@ -90,6 +90,7 @@ public class UserService {
         return savedUser;
     }
 
+    @Transactional
     public void verifyEmail(String tokenValue) {
         EmailVerificationToken token = tokenRepository.findByToken(tokenValue)
                 .orElseThrow(EmailVerificationTokenNotFoundException::new);
