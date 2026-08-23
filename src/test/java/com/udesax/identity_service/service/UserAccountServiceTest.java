@@ -28,6 +28,7 @@ class UserAccountServiceTest {
     @Mock EmailVerificationTokenRepository tokenRepository;
     @Mock VerificationEmailSender verificationEmailSender;
     @Mock RefreshTokenService refreshTokenService;
+    @Mock AuthSessionService authSessionService;
     @Mock ImageStorage imageStorage;
     UserService service;
     User user;
@@ -35,7 +36,7 @@ class UserAccountServiceTest {
 
     @BeforeEach void setUp() {
         service = new UserService(userRepository, passwordEncoder, tokenRepository,
-                verificationEmailSender, refreshTokenService, imageStorage);
+                verificationEmailSender, refreshTokenService, authSessionService, imageStorage);
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
@@ -44,10 +45,10 @@ class UserAccountServiceTest {
         user.setUsername("@ana");
         user.setUsernameNormalized("@ana");
         user.setPasswordHash("hash");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
     }
 
     @Test void actualizaPerfilSanitizaYNoCambiaEmail() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.save(user)).thenReturn(user);
         User updated = service.updateProfile(userId,
                 new UpdateProfileRequest("@Anita", "<b>Ana</b>", "<script>x</script>"));
@@ -58,6 +59,7 @@ class UserAccountServiceTest {
     }
 
     @Test void rechazaUsernameDeOtroUsuario() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.existsByUsernameNormalizedAndIdNot("@otra", userId)).thenReturn(true);
         assertThatThrownBy(() -> service.updateProfile(userId,
                 new UpdateProfileRequest("@otra", "Ana", "bio")))
@@ -65,19 +67,36 @@ class UserAccountServiceTest {
     }
 
     @Test void eliminaCuentaConPasswordActualYRevocaSesiones() {
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("Actual123", "hash")).thenReturn(true);
         service.deleteAccount(userId, "Actual123");
         assertThat(user.getStatus()).isEqualTo(AccountStatus.DELETED);
+        verify(authSessionService).revokeAllForUser(userId);
         verify(refreshTokenService).revokeAllForUser(userId);
         verify(imageStorage, times(2)).delete(null);
         verify(userRepository).save(user);
     }
 
     @Test void noEliminaCuentaConPasswordIncorrecta() {
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("mala", "hash")).thenReturn(false);
         assertThatThrownBy(() -> service.deleteAccount(userId, "mala"))
                 .isInstanceOf(InvalidCredentialsException.class);
-        verifyNoInteractions(refreshTokenService);
+        verifyNoInteractions(authSessionService, refreshTokenService);
         verify(userRepository, never()).save(user);
+    }
+
+    @Test void suspensionRevocaTodasLasSesionesYReactivacionNoLasRevive() {
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        service.changeAccountStatus(userId, AccountStatus.SUSPENDED);
+
+        assertThat(user.getStatus()).isEqualTo(AccountStatus.SUSPENDED);
+        verify(authSessionService).revokeAllForUser(userId);
+        verify(refreshTokenService).revokeAllForUser(userId);
+
+        service.changeAccountStatus(userId, AccountStatus.ACTIVE);
+
+        assertThat(user.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        verifyNoMoreInteractions(authSessionService, refreshTokenService);
     }
 }

@@ -30,10 +30,11 @@ public class RefreshTokenService {
         this.refreshTokenExpirationMs = refreshTokenExpirationMs;
     }
 
-    public String issue(User user) {
+    public String issue(User user, UUID sessionId) {
         String raw = generateRawToken();
         RefreshToken token = new RefreshToken();
         token.setUserId(user.getId());
+        token.setSessionId(sessionId);
         token.setTokenHash(hash(raw));
         token.setExpiresAt(Instant.now().plusMillis(refreshTokenExpirationMs));
         token.setRevoked(false);
@@ -41,13 +42,18 @@ public class RefreshTokenService {
         return raw;
     }
 
-    public UUID validateAndGetUserId(String rawToken) {
-        RefreshToken token = repository.findByTokenHash(hash(rawToken))
+    public RefreshTokenContext inspect(String rawToken) {
+        return repository.findUsableContextByTokenHash(hash(rawToken))
                 .orElseThrow(InvalidRefreshTokenException::new);
-        if (token.isRevoked() || token.getExpiresAt().isBefore(Instant.now())) {
-            throw new InvalidRefreshTokenException();
-        }
-        return token.getUserId();
+    }
+
+    public RefreshTokenContext consume(String rawToken) {
+        RefreshToken token = repository.findByTokenHashForUpdate(hash(rawToken))
+                .orElseThrow(InvalidRefreshTokenException::new);
+        requireUsable(token);
+        token.setRevoked(true);
+        repository.save(token);
+        return contextOf(token);
     }
 
     public void revoke(String rawToken) {
@@ -56,10 +62,30 @@ public class RefreshTokenService {
             repository.save(token);
         });
     }
-        public void revokeAllForUser(UUID userId) {
+
+    public void revokeAllForUser(UUID userId) {
         List<RefreshToken> activeTokens = repository.findAllByUserIdAndRevokedFalse(userId);
         activeTokens.forEach(token -> token.setRevoked(true));
         repository.saveAll(activeTokens);
+    }
+
+    public void revokeAllForSession(UUID sessionId) {
+        List<RefreshToken> activeTokens = repository.findAllBySessionIdAndRevokedFalse(sessionId);
+        activeTokens.forEach(token -> token.setRevoked(true));
+        repository.saveAll(activeTokens);
+    }
+
+    private void requireUsable(RefreshToken token) {
+        if (token.isRevoked() || !token.getExpiresAt().isAfter(Instant.now())) {
+            throw new InvalidRefreshTokenException();
+        }
+    }
+
+    private RefreshTokenContext contextOf(RefreshToken token) {
+        if (token.getUserId() == null || token.getSessionId() == null) {
+            throw new InvalidRefreshTokenException();
+        }
+        return new RefreshTokenContext(token.getUserId(), token.getSessionId());
     }
 
     private String generateRawToken() {
@@ -81,6 +107,5 @@ public class RefreshTokenService {
             throw new IllegalStateException("SHA-256 no disponible", e);
         }
 
-}
-
+    }
 }

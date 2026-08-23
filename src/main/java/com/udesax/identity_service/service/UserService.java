@@ -40,6 +40,7 @@ public class UserService {
     private final EmailVerificationTokenRepository tokenRepository;
     private final VerificationEmailSender verificationEmailSender;
     private final RefreshTokenService refreshTokenService;
+    private final AuthSessionService authSessionService;
     private final ImageStorage imageStorage;
 
     public User register(String email, String rawPassword, String username, String displayName,
@@ -141,10 +142,11 @@ public class UserService {
 
     @Transactional
     public void deleteAccount(UUID userId, String password) {
-        User user = activeUser(userId);
+        User user = activeUserForUpdate(userId);
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
             throw new InvalidCredentialsException();
         }
+        authSessionService.revokeAllForUser(userId);
         refreshTokenService.revokeAllForUser(userId);
         imageStorage.delete(user.getAvatarKey());
         imageStorage.delete(user.getHeaderKey());
@@ -157,10 +159,31 @@ public class UserService {
 
     public User activeUser(UUID userId) {
         User user = userRepository.findById(userId).orElseThrow(UserNotFoundException::new);
+        requireActive(user);
+        return user;
+    }
+
+    public User activeUserForUpdate(UUID userId) {
+        User user = userRepository.findByIdForUpdate(userId).orElseThrow(UserNotFoundException::new);
+        requireActive(user);
+        return user;
+    }
+
+    @Transactional
+    public User changeAccountStatus(UUID userId, AccountStatus newStatus) {
+        User user = userRepository.findByIdForUpdate(userId).orElseThrow(UserNotFoundException::new);
+        if (user.getStatus() == AccountStatus.ACTIVE && newStatus != AccountStatus.ACTIVE) {
+            authSessionService.revokeAllForUser(userId);
+            refreshTokenService.revokeAllForUser(userId);
+        }
+        user.setStatus(newStatus);
+        return userRepository.save(user);
+    }
+
+    private void requireActive(User user) {
         if (user.getStatus() != AccountStatus.ACTIVE) {
             throw new AccountSuspendedException();
         }
-        return user;
     }
 
     private String sanitize(String value) {

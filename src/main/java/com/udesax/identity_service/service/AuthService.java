@@ -1,16 +1,19 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.AuthSession;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
+import com.udesax.identity_service.exception.InvalidAccessTokenException;
 import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -28,10 +31,15 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final AuthSessionService authSessionService;
+    private final AccessTokenValidationService accessTokenValidationService;
 
+    @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public TokenPair login(String identifier, String rawPassword) {
         // 1. buscar usuario (email o username); no existe -> genérico
-        User user = findByIdentifier(identifier)
+        User candidate = findByIdentifier(identifier)
+                .orElseThrow(InvalidCredentialsException::new);
+        User user = userRepository.findByIdForUpdate(candidate.getId())
                 .orElseThrow(InvalidCredentialsException::new);
 
         // 2. ¿bloqueada? -> rechazo inmediato sin chequear password
@@ -61,15 +69,16 @@ public class AuthService {
         user.setLockedUntil(null);
         userRepository.save(user);
 
-        return issueTokens(user);
+        AuthSession session = authSessionService.create(user);
+        return issueTokens(user, session.getId());
     }
 
+    @Transactional
     public TokenPair refresh(String rawRefreshToken) {
-        // 1. validar el refresh token -> userId (lanza si falta/expiró/revocado)
-        UUID userId = refreshTokenService.validateAndGetUserId(rawRefreshToken);
+        // La primera lectura permite respetar el orden global de locks: user -> token -> session.
+        RefreshTokenContext candidate = refreshTokenService.inspect(rawRefreshToken);
 
-        // 2. cargar el usuario (caso borde: no existe)
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdForUpdate(candidate.userId())
                 .orElseThrow(InvalidRefreshTokenException::new);
 
         // 3. re-chequear estado: un suspendido no puede seguir refrescando
@@ -78,9 +87,27 @@ public class AuthService {
             throw new AccountSuspendedException();
         }
 
-        // 4. rotación: revocar el viejo y 5. emitir un par nuevo
-        refreshTokenService.revoke(rawRefreshToken);
-        return issueTokens(user);
+        RefreshTokenContext consumed = refreshTokenService.consume(rawRefreshToken);
+        if (!candidate.equals(consumed)) {
+            throw new InvalidRefreshTokenException();
+        }
+        try {
+            authSessionService.requireActive(consumed.sessionId(), consumed.userId());
+        } catch (InvalidAccessTokenException exception) {
+            throw new InvalidRefreshTokenException();
+        }
+        return issueTokens(user, consumed.sessionId());
+    }
+
+    @Transactional
+    public void logout(String rawAccessToken) {
+        AuthenticatedSession authenticated = accessTokenValidationService.validateForUpdate(rawAccessToken);
+        authSessionService.revokeSession(authenticated.sid(), authenticated.sub());
+        refreshTokenService.revokeAllForSession(authenticated.sid());
+    }
+
+    public AuthenticatedSession validate(String rawAccessToken) {
+        return accessTokenValidationService.validate(rawAccessToken);
     }
 
     private Optional<User> findByIdentifier(String identifier) {
@@ -98,9 +125,9 @@ public class AuthService {
         userRepository.save(user);
     }
 
-    private TokenPair issueTokens(User user) {
-        String accessToken = jwtService.generateAccessToken(user);
-        String refreshToken = refreshTokenService.issue(user);
+    private TokenPair issueTokens(User user, UUID sessionId) {
+        String accessToken = jwtService.generateAccessToken(user, sessionId);
+        String refreshToken = refreshTokenService.issue(user, sessionId);
         return new TokenPair(accessToken, refreshToken);
     }
 }

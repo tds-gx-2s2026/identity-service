@@ -24,6 +24,7 @@ class PasswordChangeServiceTest {
     @Mock UserRepository userRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock RefreshTokenService refreshTokenService;
+    @Mock AuthSessionService authSessionService;
     @Mock SecurityNotificationSender notificationSender;
     PasswordChangeService service;
     User user;
@@ -31,13 +32,13 @@ class PasswordChangeServiceTest {
 
     @BeforeEach void setUp() {
         service = new PasswordChangeService(userService, userRepository, passwordEncoder,
-                refreshTokenService, notificationSender);
+                refreshTokenService, authSessionService, notificationSender);
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
         user.setEmail("ana@udesa.edu.ar");
         user.setPasswordHash("old-hash");
-        when(userService.activeUser(userId)).thenReturn(user);
+        when(userService.activeUserForUpdate(userId)).thenReturn(user);
     }
 
     @Test void cambiaPasswordRevocaSesionesYNotifica() {
@@ -48,6 +49,7 @@ class PasswordChangeServiceTest {
         service.change(userId, new ChangePasswordRequest("Actual123", "Nueva123", "Nueva123"));
 
         assertThat(user.getPasswordHash()).isEqualTo("new-hash");
+        verify(authSessionService).revokeAllForUser(userId);
         verify(refreshTokenService).revokeAllForUser(userId);
         verify(notificationSender).sendPasswordChanged(user.getEmail());
     }
@@ -57,7 +59,7 @@ class PasswordChangeServiceTest {
         assertThatThrownBy(() -> service.change(userId,
                 new ChangePasswordRequest("Actual123", "Nueva123", "Otra123")))
                 .isInstanceOf(PasswordConfirmationMismatchException.class);
-        verifyNoInteractions(refreshTokenService, notificationSender);
+        verifyNoInteractions(authSessionService, refreshTokenService, notificationSender);
     }
 
     @Test void tercerFalloBloqueaQuinceMinutos() {

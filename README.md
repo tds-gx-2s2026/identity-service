@@ -128,10 +128,32 @@ curl http://localhost:8080/ruta-privada \
   -H "Authorization: Bearer <access-token>"
 ```
 
-El servicio valida la firma y la expiracion del JWT y usa su claim `sub` (el
-UUID del usuario) como principal autenticado de Spring Security. Un endpoint
-privado responde `401 Unauthorized` si el header falta o si el token es
-invalido o esta vencido.
+El access JWT contiene `sub` (usuario), `sid` (sesion autenticada), `role`, `iat`
+y `exp`. El servicio valida la firma, la expiracion, que el usuario siga activo
+y que la fila correspondiente de `auth_sessions` no este revocada. Usa el rol
+actual de la base, no el valor del claim, para autorizar. Un endpoint privado
+responde `401 Unauthorized` si el header falta, el token es invalido o vencido,
+el usuario ya no esta activo o la sesion fue revocada. `lockedUntil` solamente
+bloquea nuevos intentos de login o cambio de password; no revoca sesiones.
+
+Los servicios consumidores no comparten `JWT_SECRET`: por cada request
+autenticada reenvian el Bearer a:
+
+```text
+POST /auth/validate
+Authorization: Bearer <access-token>
+```
+
+Una respuesta `200` usa `Cache-Control: no-store` y devuelve solamente `sub`,
+`role` y `sid`. Tokens invalidos, vencidos, legacy sin `sid`, sesiones revocadas
+o usuarios no activos devuelven un `401` generico. Una falla de persistencia que
+impide validar confiablemente devuelve `503`.
+
+`POST /auth/logout`, con el mismo header y sin body, revoca solamente la sesion
+actual y sus refresh tokens, y responde `204`. Cambio/reset de password,
+soft-delete y suspension revocan todas las sesiones del usuario. Los refresh
+tokens anteriores a la migracion `V4` exigen un nuevo login porque no existe una
+asociacion de sesion retroactiva confiable.
 
 ### Problemas comunes
 

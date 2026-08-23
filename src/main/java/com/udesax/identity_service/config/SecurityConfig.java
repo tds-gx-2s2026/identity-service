@@ -1,7 +1,6 @@
 package com.udesax.identity_service.config;
 
-import com.udesax.identity_service.repository.UserRepository;
-import com.udesax.identity_service.service.JwtService;
+import com.udesax.identity_service.service.AccessTokenValidationService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -24,8 +23,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
-            JwtService jwtService,
-            UserRepository userRepository) throws Exception {
+            AccessTokenValidationService accessTokenValidationService) throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -34,7 +32,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(
                         (request, response, exception) -> response.sendError(HttpStatus.UNAUTHORIZED.value())))
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService, userRepository),
+                .addFilterBefore(new JwtAuthenticationFilter(accessTokenValidationService),
                         UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

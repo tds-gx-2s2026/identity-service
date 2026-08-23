@@ -1,8 +1,12 @@
 package com.udesax.identity_service.config;
 
 import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.AuthSession;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
+import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AuthSessionService;
 import com.udesax.identity_service.service.JwtService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -32,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(PrivateTestController.class)
 @Import({
         SecurityConfig.class,
+        AccessTokenValidationService.class,
         JwtBearerAuthenticationHttpTest.JwtTestConfiguration.class
 })
 class JwtBearerAuthenticationHttpTest {
@@ -48,14 +53,20 @@ class JwtBearerAuthenticationHttpTest {
     @MockitoBean
     private UserRepository userRepository;
 
+    @MockitoBean
+    private AuthSessionService authSessionService;
+
     @Test
     void bearerValidoAutenticaConElUserIdDeSubject() throws Exception {
         UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
         User user = sampleUser(userId);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authSessionService.requireActive(sessionId, userId)).thenReturn(session(userId, sessionId));
 
         mockMvc.perform(get("/private")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.generateAccessToken(user)))
+                        .header(HttpHeaders.AUTHORIZATION,
+                                "Bearer " + jwtService.generateAccessToken(user, sessionId)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(userId.toString()));
     }
@@ -80,6 +91,8 @@ class JwtBearerAuthenticationHttpTest {
         Date now = new Date();
         String token = Jwts.builder()
                 .subject(UUID.randomUUID().toString())
+                .claim("sid", UUID.randomUUID().toString())
+                .claim("role", "USER")
                 .issuedAt(new Date(now.getTime() - 2_000))
                 .expiration(new Date(now.getTime() - 1_000))
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
@@ -94,6 +107,8 @@ class JwtBearerAuthenticationHttpTest {
     void tokenSinUserIdValidoEnSubjectDevuelveUnauthorized() throws Exception {
         String token = Jwts.builder()
                 .subject("not-a-uuid")
+                .claim("sid", UUID.randomUUID().toString())
+                .claim("role", "USER")
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + 60_000))
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
@@ -105,7 +120,7 @@ class JwtBearerAuthenticationHttpTest {
     }
 
     private String validToken(UUID userId) {
-        return jwtService.generateAccessToken(sampleUser(userId));
+        return jwtService.generateAccessToken(sampleUser(userId), UUID.randomUUID());
     }
 
     private User sampleUser(UUID userId) {
@@ -113,7 +128,31 @@ class JwtBearerAuthenticationHttpTest {
         user.setId(userId);
         user.setUsername("@ana");
         user.setRole(Role.USER);
+        user.setStatus(AccountStatus.ACTIVE);
         return user;
+    }
+
+    private AuthSession session(UUID userId, UUID sessionId) {
+        AuthSession session = new AuthSession();
+        session.setId(sessionId);
+        session.setUserId(userId);
+        return session;
+    }
+
+    @Test
+    void tokenLegacySinSidDevuelveUnauthorized() throws Exception {
+        Date now = new Date();
+        String token = Jwts.builder()
+                .subject(UUID.randomUUID().toString())
+                .claim("role", "USER")
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + 60_000))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        mockMvc.perform(get("/private")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
     }
 
     @TestConfiguration

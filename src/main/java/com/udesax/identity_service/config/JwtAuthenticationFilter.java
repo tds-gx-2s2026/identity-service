@@ -1,9 +1,8 @@
 package com.udesax.identity_service.config;
 
-import com.udesax.identity_service.entity.AccountStatus;
-import com.udesax.identity_service.entity.User;
-import com.udesax.identity_service.repository.UserRepository;
-import com.udesax.identity_service.service.JwtService;
+import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AuthenticatedSession;
+import com.udesax.identity_service.service.BearerTokenExtractor;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,10 +22,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private static final String BEARER_PREFIX = "Bearer ";
-
-    private final JwtService jwtService;
-    private final UserRepository userRepository;
+    private final AccessTokenValidationService accessTokenValidationService;
 
     @Override
     protected void doFilterInternal(
@@ -34,31 +30,32 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (authorization == null || !authorization.startsWith(BEARER_PREFIX)) {
+        if (authorization == null) {
             filterChain.doFilter(request, response);
             return;
         }
 
         try {
-            User user = userRepository.findById(
-                            jwtService.getUserId(authorization.substring(BEARER_PREFIX.length())))
-                    .filter(candidate -> candidate.getStatus() == AccountStatus.ACTIVE)
-                    .orElse(null);
-            if (user != null) {
-                UsernamePasswordAuthenticationToken authentication =
-                        UsernamePasswordAuthenticationToken.authenticated(
-                                user.getId(),
-                                null,
-                                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            AuthenticatedSession authenticated = accessTokenValidationService.validate(
+                    BearerTokenExtractor.extract(authorization));
+            UsernamePasswordAuthenticationToken authentication =
+                    UsernamePasswordAuthenticationToken.authenticated(
+                            authenticated.sub(),
+                            null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + authenticated.role().name())));
+            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
-                SecurityContext context = SecurityContextHolder.createEmptyContext();
-                context.setAuthentication(authentication);
-                SecurityContextHolder.setContext(context);
-            }
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(authentication);
+            SecurityContextHolder.setContext(context);
         } catch (RuntimeException exception) {
             SecurityContextHolder.clearContext();
         }
         filterChain.doFilter(request, response);
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getServletPath().startsWith("/auth/");
     }
 }
