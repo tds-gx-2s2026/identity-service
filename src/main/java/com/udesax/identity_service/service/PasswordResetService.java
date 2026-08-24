@@ -8,6 +8,7 @@ import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +25,7 @@ public class PasswordResetService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
+    private final AuthSessionService authSessionService;
     private final PasswordResetEmailSender passwordResetEmailSender;
 
     public void requestPasswordReset(String identifier) {
@@ -58,8 +60,9 @@ public class PasswordResetService {
         passwordResetEmailSender.sendResetLink(user.getEmail(), user.getPasswordResetToken());
     }
 
+    @Transactional
     public void resetPassword(String token, String newPassword) {
-        User user = userRepository.findByPasswordResetToken(token)
+        User user = userRepository.findByPasswordResetTokenForUpdate(token)
                 .orElseThrow(PasswordResetTokenNotFoundException::new);
 
         if (user.getPasswordResetTokenExpiresAt().isBefore(Instant.now())) {
@@ -72,11 +75,11 @@ public class PasswordResetService {
             throw new NewPasswordSameAsCurrentException();
         }
 
-        refreshTokenService.revokeAllForUser(user.getId());
-
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setPasswordResetToken(null);
         user.setPasswordResetTokenExpiresAt(null);
         userRepository.save(user);
+        authSessionService.revokeAllForUser(user.getId());
+        refreshTokenService.revokeAllForUser(user.getId());
     }
 }

@@ -26,11 +26,12 @@ public class PasswordChangeService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
+    private final AuthSessionService authSessionService;
     private final SecurityNotificationSender notificationSender;
 
-    @Transactional
+    @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public void change(UUID userId, ChangePasswordRequest request) {
-        User user = userService.activeUser(userId);
+        User user = userService.activeUserForUpdate(userId);
         Instant now = Instant.now();
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
             throw new AccountLockedException(user.getLockedUntil());
@@ -50,6 +51,7 @@ public class PasswordChangeService {
         user.setFailedPasswordChangeAttempts(0);
         user.setLockedUntil(null);
         userRepository.save(user);
+        authSessionService.revokeAllForUser(userId);
         refreshTokenService.revokeAllForUser(userId);
         notificationSender.sendPasswordChanged(user.getEmail());
     }

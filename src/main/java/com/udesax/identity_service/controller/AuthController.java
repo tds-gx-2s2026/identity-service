@@ -1,17 +1,22 @@
 package com.udesax.identity_service.controller;
 
+import com.udesax.identity_service.dto.AccessValidationResponse;
 import com.udesax.identity_service.dto.LoginRequest;
 import com.udesax.identity_service.dto.RefreshRequest;
 import com.udesax.identity_service.dto.RegisterRequest;
 import com.udesax.identity_service.dto.ResendVerificationRequest;
 import com.udesax.identity_service.dto.TokenResponse;
 import com.udesax.identity_service.service.AuthService;
+import com.udesax.identity_service.service.AuthenticatedSession;
+import com.udesax.identity_service.service.BearerTokenExtractor;
 import com.udesax.identity_service.service.TokenPair;
 import com.udesax.identity_service.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -59,6 +64,22 @@ public class AuthController {
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
         TokenPair pair = authService.refresh(request.refreshToken());
         return toResponse(pair);
+    }
+
+    @PostMapping("/validate")
+    public ResponseEntity<AccessValidationResponse> validate(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        AuthenticatedSession session = authService.validate(BearerTokenExtractor.extract(authorization));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(AccessValidationResponse.from(session));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        authService.logout(BearerTokenExtractor.extract(authorization));
+        return ResponseEntity.noContent().build();
     }
 
     private TokenResponse toResponse(TokenPair pair) {

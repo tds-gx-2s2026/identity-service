@@ -3,23 +3,32 @@ package com.udesax.identity_service.controller;
 import com.udesax.identity_service.config.SecurityConfig;
 import com.udesax.identity_service.dto.LoginRequest;
 import com.udesax.identity_service.dto.RefreshRequest;
+import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
+import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AuthService;
+import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AuthenticatedSession;
+import com.udesax.identity_service.service.JwtService;
 import com.udesax.identity_service.service.TokenPair;
 import com.udesax.identity_service.service.UserService;
-import com.udesax.identity_service.service.JwtService;
-import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.aMapWithSize;
+import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -47,6 +56,9 @@ class AuthLoginControllerTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private AccessTokenValidationService accessTokenValidationService;
 
     @Test
     void login_exitoso_devuelve200YTokens() throws Exception {
@@ -100,5 +112,57 @@ class AuthLoginControllerTest {
                                 new RefreshRequest("old-refresh"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("nuevo-access"));
+    }
+
+    @Test
+    void validate_devuelveContratoExactoSinCachear() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        when(authService.validate("access"))
+                .thenReturn(new AuthenticatedSession(userId, Role.MODERATOR, sessionId));
+
+        mockMvc.perform(post("/auth/validate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$", aMapWithSize(3)))
+                .andExpect(jsonPath("$.sub").value(userId.toString()))
+                .andExpect(jsonPath("$.role").value("MODERATOR"))
+                .andExpect(jsonPath("$.sid").value(sessionId.toString()));
+    }
+
+    @Test
+    void validate_sinBearerOMalformado_devuelveMismo401() throws Exception {
+        mockMvc.perform(post("/auth/validate"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Token de acceso inválido"));
+
+        mockMvc.perform(post("/auth/validate")
+                        .header(HttpHeaders.AUTHORIZATION, "Basic access"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Token de acceso inválido"));
+    }
+
+    @Test
+    void validate_falloDePersistencia_devuelve503Generico() throws Exception {
+        when(authService.validate("access"))
+                .thenThrow(new DataAccessResourceFailureException("detalle db"));
+
+        mockMvc.perform(post("/auth/validate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("Servicio de identidad no disponible"));
+    }
+
+    @Test
+    void logout_revocaSesionActualYDevuelve204SinBody() throws Exception {
+        mockMvc.perform(post("/auth/logout")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer access"))
+                .andExpect(status().isNoContent())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .content().string(""));
+
+        verify(authService).logout("access");
     }
 }

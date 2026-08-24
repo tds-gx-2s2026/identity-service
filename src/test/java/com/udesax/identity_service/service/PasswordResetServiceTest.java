@@ -37,6 +37,9 @@ class PasswordResetServiceTest {
     private RefreshTokenService refreshTokenService;
 
     @Mock
+    private AuthSessionService authSessionService;
+
+    @Mock
     private PasswordResetEmailSender passwordResetEmailSender;
 
     @InjectMocks
@@ -98,7 +101,7 @@ class PasswordResetServiceTest {
 
     @Test
     void alResetearConTokenInexistente_lanzaExcepcion() {
-        when(userRepository.findByPasswordResetToken("token-invalido")).thenReturn(Optional.empty());
+        when(userRepository.findByPasswordResetTokenForUpdate("token-invalido")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> passwordResetService.resetPassword("token-invalido", "NuevaPassword123"))
                 .isInstanceOf(PasswordResetTokenNotFoundException.class);
@@ -110,7 +113,7 @@ class PasswordResetServiceTest {
         user.setPasswordResetToken("token-valido");
         user.setPasswordResetTokenExpiresAt(Instant.now().minus(Duration.ofMinutes(1)));
 
-        when(userRepository.findByPasswordResetToken("token-valido")).thenReturn(Optional.of(user));
+        when(userRepository.findByPasswordResetTokenForUpdate("token-valido")).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> passwordResetService.resetPassword("token-valido", "NuevaPassword123"))
                 .isInstanceOf(PasswordResetTokenExpiredException.class);
@@ -123,7 +126,7 @@ class PasswordResetServiceTest {
         user.setPasswordResetTokenExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
         user.setPasswordHash("hash-actual");
 
-        when(userRepository.findByPasswordResetToken("token-valido")).thenReturn(Optional.of(user));
+        when(userRepository.findByPasswordResetTokenForUpdate("token-valido")).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> passwordResetService.resetPassword("token-valido", "debil"))
                 .isInstanceOf(InvalidPasswordException.class);
@@ -136,7 +139,7 @@ class PasswordResetServiceTest {
         user.setPasswordResetTokenExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
         user.setPasswordHash("hash-actual");
 
-        when(userRepository.findByPasswordResetToken("token-valido")).thenReturn(Optional.of(user));
+        when(userRepository.findByPasswordResetTokenForUpdate("token-valido")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("Password123", "hash-actual")).thenReturn(true);
 
         assertThatThrownBy(() -> passwordResetService.resetPassword("token-valido", "Password123"))
@@ -151,7 +154,7 @@ class PasswordResetServiceTest {
         user.setPasswordResetTokenExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
         user.setPasswordHash("hash-viejo");
 
-        when(userRepository.findByPasswordResetToken("token-valido")).thenReturn(Optional.of(user));
+        when(userRepository.findByPasswordResetTokenForUpdate("token-valido")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("PasswordNueva123", "hash-viejo")).thenReturn(false);
         when(passwordEncoder.encode("PasswordNueva123")).thenReturn("hash-nuevo");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -161,6 +164,7 @@ class PasswordResetServiceTest {
         assertThat(user.getPasswordHash()).isEqualTo("hash-nuevo");
         assertThat(user.getPasswordResetToken()).isNull();
         assertThat(user.getPasswordResetTokenExpiresAt()).isNull();
+        verify(authSessionService).revokeAllForUser(user.getId());
         verify(refreshTokenService).revokeAllForUser(user.getId());
     }
 
