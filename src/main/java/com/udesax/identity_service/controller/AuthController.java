@@ -27,6 +27,16 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuthController {
 
+    private static final String EMAIL_VERIFIED_HTML = """
+            <!doctype html>
+            <html lang="es">
+            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Email verificado</title></head>
+            <body><main><h1>Email verificado correctamente</h1>
+            <p>Ya podés volver a la aplicación e iniciar sesión.</p></main></body>
+            </html>
+            """;
+
     private final UserService userService;
     private final AuthService authService;
 
@@ -45,6 +55,15 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> verifyEmail(@RequestParam String token) {
         userService.verifyEmail(token);
         return ResponseEntity.ok(Map.of("message", "Email verificado correctamente"));
+    }
+
+    @GetMapping(value = "/verify-email", produces = "text/html;charset=UTF-8")
+    public ResponseEntity<String> verifyEmailFromBrowser(@RequestParam String token) {
+        userService.verifyEmail(token);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("Referrer-Policy", "no-referrer")
+                .body(EMAIL_VERIFIED_HTML);
     }
 
     @PostMapping("/resend-verification")
