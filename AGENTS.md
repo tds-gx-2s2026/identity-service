@@ -73,6 +73,12 @@ criterion. Cover behavior, edge cases, errors and security, not coverage alone.
 The official requirement is at least 85% unit coverage executed in CI. Do not
 claim it is satisfied without an executable repository gate and CI evidence.
 
+## Git hygiene
+
+Use short-lived branches and integrate through PRs into `main`. After merge,
+delete a fully merged branch when no active work depends on it. Never delete an
+unmerged, diverged or uncertain branch without verifying its state first.
+
 ## Definition of Done
 
 A Draft PR may open early. Before marking it ready, performing final
