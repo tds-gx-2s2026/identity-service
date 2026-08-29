@@ -46,7 +46,10 @@ No hace falta instalar Java, Maven ni PostgreSQL para el flujo con containers.
    Compose toma de ese archivo `APP_PORT`, las URLs publicas, los datos de
    PostgreSQL, el tamaño del pool, `JWT_SECRET` y la configuracion SMTP. Las URLs
    del ejemplo se derivan de `APP_PORT` y se pueden reemplazar con
-   `APP_BASE_URL` y `PASSWORD_RESET_URL`. Dentro de la red de Compose, la
+   `APP_BASE_URL` y `PASSWORD_RESET_URL`. Para desarrollo mobile, esta última
+   usa `udesaxmobile://auth/reset-password`, que abre la pantalla de una
+   development build. Expo Go no registra el esquema propio y sólo debe usarse
+   con una URL `exp://.../--/auth/reset-password` para pruebas puntuales. Dentro de la red de Compose, la
    aplicacion usa el host `postgres` y el puerto interno `5432`; `DB_PORT`
    controla el puerto que se publica en la maquina local.
 
@@ -251,4 +254,6 @@ Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
 
 El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
 compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
-se envía por correo.
+se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
+producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
+para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
