@@ -247,8 +247,11 @@ usuario exclusivamente del JWT:
 - `PUT/DELETE /users/me/avatar`: sube o elimina el avatar (JPG/PNG, máximo 5 MB).
 - `PUT/DELETE /users/me/header`: sube o elimina la portada (JPG/PNG, máximo 10 MB).
 
-Las imágenes se validan por su firma binaria y se transfieren al storage mediante
-streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
+Las imágenes se detectan y decodifican completamente como JPG/PNG para rechazar
+archivos truncados o contenido que sólo imita la firma inicial. La validación usa un
+stream con caché temporal en disco y el upload abre un segundo stream hacia el storage,
+sin cargar los bytes completos del archivo en memoria. En desarrollo se guardan bajo
+`MEDIA_ROOT` (por defecto `./data/media`); en
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
 Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
 

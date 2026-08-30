@@ -23,12 +23,14 @@ class ProfileImageServiceTest {
     @Mock UserService userService;
     @Mock UserRepository userRepository;
     @Mock ImageStorage storage;
+    ImageContentValidator imageContentValidator;
     ProfileImageService service;
     User user;
     UUID userId;
 
     @BeforeEach void setUp() {
-        service = new ProfileImageService(userService, userRepository, storage);
+        imageContentValidator = new ImageContentValidator();
+        service = new ProfileImageService(userService, userRepository, storage, imageContentValidator);
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
@@ -37,7 +39,8 @@ class ProfileImageServiceTest {
 
     @Test void aceptaPngPorFirmaYReemplazaAvatarAnterior() throws Exception {
         user.setAvatarKey("old.png");
-        byte[] png = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1};
+        byte[] png = java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
         when(storage.store(any(InputStream.class), eq(5L * 1024 * 1024), eq("png")))
                 .thenReturn("new.png");
         when(userRepository.save(user)).thenReturn(user);
@@ -53,6 +56,14 @@ class ProfileImageServiceTest {
         byte[] script = "<script>alert(1)</script>".getBytes();
         assertThatThrownBy(() -> service.updateAvatar(userId,
                 new MockMultipartFile("file", "foto.png", "image/png", script)))
+                .isInstanceOf(InvalidImageException.class);
+        verifyNoInteractions(storage);
+    }
+
+    @Test void rechazaPngTruncadoAunqueTengaFirmaValida() {
+        byte[] truncated = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0};
+        assertThatThrownBy(() -> service.updateAvatar(userId,
+                new MockMultipartFile("file", "foto.png", "image/png", truncated)))
                 .isInstanceOf(InvalidImageException.class);
         verifyNoInteractions(storage);
     }
