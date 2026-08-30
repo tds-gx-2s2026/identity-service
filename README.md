@@ -247,6 +247,10 @@ usuario exclusivamente del JWT:
 - `PUT/DELETE /users/me/avatar`: sube o elimina el avatar (JPG/PNG, máximo 5 MB).
 - `PUT/DELETE /users/me/header`: sube o elimina la portada (JPG/PNG, máximo 10 MB).
 
+Cuando `POST /auth/login` rechaza una cuenta pendiente de verificación responde `403`
+con `code: "EMAIL_NOT_VERIFIED"`. Los clientes deben decidir el flujo de reenvío por
+ese código estable y usar `error` únicamente como texto para mostrar.
+
 Las imágenes se validan por su firma binaria y se transfieren al storage mediante
 streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
