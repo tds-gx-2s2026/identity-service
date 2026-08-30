@@ -85,4 +85,7 @@ public class User {
 
     @Column(name = "password_reset_window_start")
     private Instant passwordResetWindowStart;
+
+    @Column(name = "is_private", nullable = false)
+    private boolean isPrivate = false;
 }
