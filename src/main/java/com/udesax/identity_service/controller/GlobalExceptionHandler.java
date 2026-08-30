@@ -51,7 +51,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(EmailNotVerifiedException.class)
     ResponseEntity<Map<String, String>> handleEmailNotVerified(EmailNotVerifiedException exception) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Map.of("error", "Revisá tu casilla de correo para validar tu cuenta."));
+                .body(Map.of(
+                        "code", "EMAIL_NOT_VERIFIED",
+                        "error", "Revisá tu casilla de correo para validar tu cuenta."));
     }
 
     @ExceptionHandler(InvalidRefreshTokenException.class)

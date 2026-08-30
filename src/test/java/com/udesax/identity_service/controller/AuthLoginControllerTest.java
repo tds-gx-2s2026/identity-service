@@ -6,6 +6,7 @@ import com.udesax.identity_service.dto.RefreshRequest;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
+import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.AccessTokenValidationService;
@@ -99,6 +100,21 @@ class AuthLoginControllerTest {
                                 new LoginRequest("ana@udesa.edu.ar", "Password123"))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("Cuenta suspendida"));
+    }
+
+    @Test
+    void login_emailNoVerificado_devuelveCodigoEstable() throws Exception {
+        when(authService.login(anyString(), anyString()))
+                .thenThrow(new EmailNotVerifiedException());
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest("ana@udesa.edu.ar", "Password123"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"))
+                .andExpect(jsonPath("$.error").value(
+                        "Revisá tu casilla de correo para validar tu cuenta."));
     }
 
     @Test
