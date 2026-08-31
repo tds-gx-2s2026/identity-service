@@ -8,9 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.BufferedInputStream;
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.UUID;
 
 @Service
@@ -18,8 +16,6 @@ import java.util.UUID;
 public class ProfileImageService {
     private static final long AVATAR_MAX = 5L * 1024 * 1024;
     private static final long HEADER_MAX = 10L * 1024 * 1024;
-    private static final byte[] PNG = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
-
     private final UserService userService;
     private final UserRepository userRepository;
     private final ImageStorage storage;
@@ -56,12 +52,11 @@ public class ProfileImageService {
         if (file.getSize() > max) throw new InvalidImageException("La imagen supera el tamaño permitido");
         User user = userService.activeUser(userId);
         String newKey;
-        try (BufferedInputStream input = new BufferedInputStream(file.getInputStream())) {
-            input.mark(8);
-            byte[] header = input.readNBytes(8);
-            input.reset();
-            String extension = extension(header);
-            newKey = storage.store(input, max, extension);
+        try (var validationStream = file.getInputStream()) {
+            String extension = ImageContentValidator.validate(validationStream, max);
+            try (var storageStream = file.getInputStream()) {
+                newKey = storage.store(storageStream, max, extension);
+            }
         } catch (IOException exception) {
             throw new InvalidImageException("No se pudo procesar la imagen");
         }
@@ -72,10 +67,4 @@ public class ProfileImageService {
         return saved;
     }
 
-    private String extension(byte[] header) {
-        if (header.length >= 8 && Arrays.equals(header, PNG)) return "png";
-        if (header.length >= 3 && (header[0] & 0xff) == 0xff && (header[1] & 0xff) == 0xd8
-                && (header[2] & 0xff) == 0xff) return "jpg";
-        throw new InvalidImageException("Solo se aceptan imágenes JPG o PNG válidas");
-    }
 }
