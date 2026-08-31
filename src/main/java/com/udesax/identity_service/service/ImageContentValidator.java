@@ -19,22 +19,23 @@ final class ImageContentValidator {
     private ImageContentValidator() {}
 
     static String validate(InputStream source, long maxBytes) throws IOException {
-        BufferedInputStream input = new BufferedInputStream(source);
-        input.mark(PNG_SIGNATURE.length);
-        byte[] signature = input.readNBytes(PNG_SIGNATURE.length);
-        input.reset();
-        if (Arrays.equals(signature, PNG_SIGNATURE)) {
-            validatePng(input, maxBytes);
-            return "png";
+        try (BufferedInputStream input = new BufferedInputStream(source)) {
+            input.mark(PNG_SIGNATURE.length);
+            byte[] signature = input.readNBytes(PNG_SIGNATURE.length);
+            input.reset();
+            if (Arrays.equals(signature, PNG_SIGNATURE)) {
+                validatePng(input, maxBytes);
+                return "png";
+            }
+            if (signature.length >= 3
+                    && (signature[0] & 0xff) == 0xff
+                    && (signature[1] & 0xff) == 0xd8
+                    && (signature[2] & 0xff) == 0xff) {
+                validateJpeg(input, maxBytes);
+                return "jpg";
+            }
+            throw invalid();
         }
-        if (signature.length >= 3
-                && (signature[0] & 0xff) == 0xff
-                && (signature[1] & 0xff) == 0xd8
-                && (signature[2] & 0xff) == 0xff) {
-            validateJpeg(input, maxBytes);
-            return "jpg";
-        }
-        throw invalid();
     }
 
     private static void validatePng(InputStream source, long maxBytes) throws IOException {
@@ -86,8 +87,8 @@ final class ImageContentValidator {
         boolean sawFrame = false;
         boolean sawScan = false;
 
+        int marker = nextMarker(input);
         while (true) {
-            int marker = nextMarker(input);
             if (marker == 0xd9) {
                 if (!sawFrame || !sawScan || input.read() != -1) throw invalid();
                 return;
@@ -96,17 +97,13 @@ final class ImageContentValidator {
                 sawScan = true;
                 skipSegment(input);
                 marker = scanUntilMarker(input);
-                if (marker == 0xd9) {
-                    if (!sawFrame || input.read() != -1) throw invalid();
-                    return;
-                }
-                if (marker >= 0xd0 && marker <= 0xd7) continue;
-                skipSegment(input);
                 continue;
             }
             if (isStartOfFrame(marker)) sawFrame = true;
-            if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
-            skipSegment(input);
+            if (marker != 0x01 && (marker < 0xd0 || marker > 0xd7)) {
+                skipSegment(input);
+            }
+            marker = nextMarker(input);
         }
     }
 
