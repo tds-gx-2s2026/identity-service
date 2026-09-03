@@ -46,7 +46,10 @@ No hace falta instalar Java, Maven ni PostgreSQL para el flujo con containers.
    Compose toma de ese archivo `APP_PORT`, las URLs publicas, los datos de
    PostgreSQL, el tamaño del pool, `JWT_SECRET` y la configuracion SMTP. Las URLs
    del ejemplo se derivan de `APP_PORT` y se pueden reemplazar con
-   `APP_BASE_URL` y `PASSWORD_RESET_URL`. Dentro de la red de Compose, la
+   `APP_BASE_URL` y `PASSWORD_RESET_URL`. Para desarrollo mobile, esta última
+   usa `udesaxmobile://auth/reset-password`, que abre la pantalla de una
+   development build. Expo Go no registra el esquema propio y sólo debe usarse
+   con una URL `exp://.../--/auth/reset-password` para pruebas puntuales. Dentro de la red de Compose, la
    aplicacion usa el host `postgres` y el puerto interno `5432`; `DB_PORT`
    controla el puerto que se publica en la maquina local.
 
@@ -244,6 +247,10 @@ usuario exclusivamente del JWT:
 - `PUT/DELETE /users/me/avatar`: sube o elimina el avatar (JPG/PNG, máximo 5 MB).
 - `PUT/DELETE /users/me/header`: sube o elimina la portada (JPG/PNG, máximo 10 MB).
 
+Cuando `POST /auth/login` rechaza una cuenta pendiente de verificación responde `403`
+con `code: "EMAIL_NOT_VERIFIED"`. Los clientes deben decidir el flujo de reenvío por
+ese código estable y usar `error` únicamente como texto para mostrar.
+
 Las imágenes se validan por su firma binaria y se transfieren al storage mediante
 streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
@@ -251,4 +258,6 @@ Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
 
 El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
 compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
-se envía por correo.
+se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
+producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
+para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.

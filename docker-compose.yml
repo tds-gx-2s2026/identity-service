@@ -12,7 +12,7 @@ services:
       DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-2}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-prod-please-use-a-32byte-minimum-secret-key-0123456789}
       APP_BASE_URL: "${APP_BASE_URL:-http://localhost:${APP_PORT:-8080}}"
-      PASSWORD_RESET_URL: "${PASSWORD_RESET_URL:-http://localhost:${APP_PORT:-8080}/reset-password}"
+      PASSWORD_RESET_URL: "${PASSWORD_RESET_URL:-udesaxmobile://auth/reset-password}"
       MAIL_HOST: ${MAIL_HOST:-host.docker.internal}
       MAIL_PORT: ${MAIL_PORT:-1025}
       MAIL_USERNAME: ${MAIL_USERNAME:-no-reply@udesa-x.local}

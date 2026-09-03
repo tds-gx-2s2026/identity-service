@@ -1,0 +1,107 @@
+# Identity Service — Agent Instructions
+
+## Purpose and ownership
+
+This service owns users, credentials, account/profile state, email verification,
+authentication and login, sessions, and access/refresh token issuance, rotation
+and revocation. It does not own posts or another service's domain rules.
+
+Services communicate through public APIs/events and never through another
+service's database. Consumer services must not receive Identity's secrets.
+
+## Context and decisions
+
+Before a non-trivial change, inspect the linked product Issue and every acceptance
+criterion, current code/tests/configuration/README, affected contracts, and
+relevant course and product documentation. Course demos are references, not
+automatic requirements.
+
+Do not invent unresolved product, UX, API, data, security, architecture or
+trade-off decisions. Present the relevant options to the user/team and obtain
+agreement before implementation.
+
+Record agreed non-trivial behavior before coding. The Issue may be the
+specification when it is complete; otherwise link an accepted specification.
+Use an ADR only for a durable architectural decision, never as ceremony for a
+trivial change.
+
+## Architecture and persistence
+
+Preserve `Controller -> Service -> Repository/JPA -> PostgreSQL`: controllers own
+HTTP concerns, services own application/security rules, and repositories/entities
+own persistence. Do not bypass these boundaries.
+
+Flyway owns schema evolution. Never edit an applied migration; add the next
+versioned migration. Hibernate validates the schema and must not mutate it.
+Keep secrets and environment-specific credentials outside Git.
+
+## Authentication and security
+
+Identity authenticates callers and validates token, current user and session
+state. `POST /auth/validate` returns trusted `{ sub, role, sid }`: invalid,
+expired or revoked tokens/sessions return `401`; inability to validate reliably
+returns `503`.
+
+Consumer services must use that contract, not receive `JWT_SECRET` or validate
+JWTs locally. Each consumer remains responsible for authorization and ownership
+rules in its own domain. Never trust client-controlled identity, role, ownership
+or permission data. Security-sensitive behavior must fail closed.
+
+## Pending social boundary
+
+The boundary between `identity-service`, a possible `social-service`, or another
+home for social capabilities remains open; the architecture proposal does not
+decide it. Resolve it with the team/tutor before implementing social work,
+considering the future API Gateway. Do not assume a service split beforehand.
+
+## Testing
+
+Identity's adopted workflow is TDD for every automatable behavior change:
+
+1. add or adjust a test and observe the expected failure;
+2. implement the smallest passing change;
+3. refactor with the relevant suite green.
+
+If a reasonable initial RED cannot be observed, explain why in the PR. Add a
+regression test for a reproducible bug whenever possible.
+
+Map every acceptance criterion to evidence; every reasonably automatable one
+requires automated evidence, not necessarily a separate test. Choose unit/service,
+HTTP/application, persistence/integration, contract or E2E scope according to the
+criterion. Cover behavior, edge cases, errors and security, not coverage alone.
+
+The official requirement is at least 85% unit coverage executed in CI. Do not
+claim it is satisfied without an executable repository gate and CI evidence.
+
+## Git hygiene
+
+Use short-lived branches and integrate through PRs into `main`. After merge,
+delete a fully merged branch when no active work depends on it. Never delete an
+unmerged, diverged or uncertain branch without verifying its state first.
+
+## Definition of Done
+
+A Draft PR may open early. Before marking it ready, performing final
+review/approval, merging, marking Done or closing the Issue, verify that:
+
+- every acceptance criterion in scope is met, evidenced and checked accurately;
+- relevant tests are green; manual checks state what was tested and why it was not automated;
+- the specification matches implementation, and an ADR reflects any durable architecture decision;
+- README/docs reflect relevant setup, contract, architecture, operation or behavior changes;
+- the Issue, assignee, links/dependencies and live Project state match reality;
+- the PR describes scope, changes, exact verification and known gaps;
+- at least one other team member has reviewed the change before merge.
+
+Consult the tutor only when a decision or uncertainty genuinely needs validation.
+Do not merge or close while code, tests, docs, PR and tracker disagree.
+
+## Verification
+
+Run focused tests while developing and the relevant complete suite before finish:
+
+```bash
+./mvnw test
+```
+
+When migrations, Docker or environment wiring change, also verify that boundary
+locally. Report every command run and any check that could not be completed.
