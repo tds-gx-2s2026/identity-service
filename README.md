@@ -175,6 +175,14 @@ soft-delete y suspension revocan todas las sesiones del usuario. Los refresh
 tokens anteriores a la migracion `V4` exigen un nuevo login porque no existe una
 asociacion de sesion retroactiva confiable.
 
+### Perfiles públicos para composición de Feed
+
+`POST /internal/users/profiles` requiere un Bearer válido y recibe
+`{"ids":["uuid"]}` (máximo 100). Devuelve únicamente `id`, `username`,
+`displayName` y `avatarUrl` de cuentas activas; nunca expone email ni estado de
+seguridad. Post-service utiliza este contrato después de obtener de Social la
+lista de autores que el viewer está autorizado a ver.
+
 ### Problemas comunes
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la

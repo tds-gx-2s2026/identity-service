@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 import java.util.regex.Pattern;
 
 @Service
@@ -162,6 +163,12 @@ public class UserService {
         User user = userRepository.findById(userId).orElseThrow(UserNotFoundException::new);
         requireActive(user);
         return user;
+    }
+
+    public List<User> activeUsers(List<UUID> userIds) {
+        return userRepository.findAllById(userIds).stream()
+                .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
+                .toList();
     }
 
     public User activeUserForUpdate(UUID userId) {
