@@ -13,6 +13,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestTemplate;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -23,20 +25,31 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class UserAccountServiceTest {
-    @Mock UserRepository userRepository;
-    @Mock PasswordEncoder passwordEncoder;
-    @Mock EmailVerificationTokenRepository tokenRepository;
-    @Mock VerificationEmailSender verificationEmailSender;
-    @Mock RefreshTokenService refreshTokenService;
-    @Mock AuthSessionService authSessionService;
-    @Mock ImageStorage imageStorage;
+    @Mock
+    UserRepository userRepository;
+    @Mock
+    PasswordEncoder passwordEncoder;
+    @Mock
+    EmailVerificationTokenRepository tokenRepository;
+    @Mock
+    VerificationEmailSender verificationEmailSender;
+    @Mock
+    RefreshTokenService refreshTokenService;
+    @Mock
+    AuthSessionService authSessionService;
+    @Mock
+    ImageStorage imageStorage;
+    @Mock
+    RestTemplate restTemplate;
     UserService service;
     User user;
     UUID userId;
 
-    @BeforeEach void setUp() {
+    @BeforeEach
+    void setUp() {
         service = new UserService(userRepository, passwordEncoder, tokenRepository,
-                verificationEmailSender, refreshTokenService, authSessionService, imageStorage);
+                verificationEmailSender, refreshTokenService, authSessionService, imageStorage,
+                restTemplate);
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
@@ -47,7 +60,8 @@ class UserAccountServiceTest {
         user.setPasswordHash("hash");
     }
 
-    @Test void actualizaPerfilSanitizaYNoCambiaEmail() {
+    @Test
+    void actualizaPerfilSanitizaYNoCambiaEmail() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.save(user)).thenReturn(user);
         User updated = service.updateProfile(userId,
@@ -58,7 +72,8 @@ class UserAccountServiceTest {
         assertThat(updated.getEmail()).isEqualTo("ana@udesa.edu.ar");
     }
 
-    @Test void rechazaUsernameDeOtroUsuario() {
+    @Test
+    void rechazaUsernameDeOtroUsuario() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.existsByUsernameNormalizedAndIdNot("@otra", userId)).thenReturn(true);
         assertThatThrownBy(() -> service.updateProfile(userId,
@@ -66,7 +81,8 @@ class UserAccountServiceTest {
                 .isInstanceOf(UsernameAlreadyExistsException.class);
     }
 
-    @Test void eliminaCuentaConPasswordActualYRevocaSesiones() {
+    @Test
+    void eliminaCuentaConPasswordActualYRevocaSesiones() {
         when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("Actual123", "hash")).thenReturn(true);
         service.deleteAccount(userId, "Actual123");
@@ -77,7 +93,8 @@ class UserAccountServiceTest {
         verify(userRepository).save(user);
     }
 
-    @Test void noEliminaCuentaConPasswordIncorrecta() {
+    @Test
+    void noEliminaCuentaConPasswordIncorrecta() {
         when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("mala", "hash")).thenReturn(false);
         assertThatThrownBy(() -> service.deleteAccount(userId, "mala"))
@@ -86,7 +103,8 @@ class UserAccountServiceTest {
         verify(userRepository, never()).save(user);
     }
 
-    @Test void suspensionRevocaTodasLasSesionesYReactivacionNoLasRevive() {
+    @Test
+    void suspensionRevocaTodasLasSesionesYReactivacionNoLasRevive() {
         when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
         service.changeAccountStatus(userId, AccountStatus.SUSPENDED);
 

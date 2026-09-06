@@ -18,6 +18,7 @@ import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
 import com.udesax.identity_service.exception.UserNotFoundException;
 import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
+import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,8 @@ import org.springframework.web.util.HtmlUtils;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.client.RestTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -42,6 +45,10 @@ public class UserService {
     private final RefreshTokenService refreshTokenService;
     private final AuthSessionService authSessionService;
     private final ImageStorage imageStorage;
+    private final RestTemplate restTemplate;
+
+    @Value("${app.social-service.base-url}")
+    private String socialServiceBaseUrl;
 
     public User register(String email, String rawPassword, String username, String displayName,
             boolean termsAccepted) {
@@ -139,6 +146,27 @@ public class UserService {
         user.setDisplayName(sanitize(request.displayName()));
         user.setBio(sanitize(request.bio()));
         return userRepository.save(user);
+    }
+
+    @Transactional
+    public User updatePrivacy(UUID userId, UpdatePrivacyRequest request) {
+        User user = activeUser(userId);
+        boolean wasPrivate = user.isPrivate();
+        boolean nowPrivate = request.isPrivate();
+
+        user.setPrivate(nowPrivate);
+        User saved = userRepository.save(user);
+
+        if (wasPrivate && !nowPrivate) {
+            acceptPendingFollows(userId);
+        }
+
+        return saved;
+    }
+
+    private void acceptPendingFollows(UUID userId) {
+        String url = socialServiceBaseUrl + "/internal/users/" + userId + "/accept-pending-follows";
+        restTemplate.postForEntity(url, null, Void.class);
     }
 
     @Transactional
