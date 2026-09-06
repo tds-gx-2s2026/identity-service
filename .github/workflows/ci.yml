@@ -60,10 +60,22 @@ jobs:
             echo "### Unit tests + coverage gate"
             echo ""
             if [ -f target/site/jacoco/jacoco.csv ]; then
-              awk -F, 'NR>1 {m+=$4; c+=$5} END {printf "Cobertura de instrucciones (todas las clases del reporte, incluye edges): **%.1f%%**\n", 100*c/(c+m)}' target/site/jacoco/jacoco.csv
+              # Numero del GATE: cobertura de instrucciones sobre la logica de
+              # negocio, aplicando las MISMAS exclusiones que jacoco:check
+              # (bootstrap, dto, controllers, adapters de I/O). Debe ser >=85%.
+              awk -F, '
+                NR>1 {
+                  pkg=$2; cls=$3;
+                  if (pkg ~ /\.dto$/ || pkg ~ /\.controller$/) next;
+                  if (cls=="IdentityServiceApplication") next;
+                  if (cls ~ /^LocalImageStorage/ || cls ~ /^Smtp/) next;
+                  m+=$4; c+=$5;
+                } END {printf "**Gate — cobertura de logica de negocio: %.1f%%** (minimo exigido: 85%%)\n", 100*c/(c+m)}
+              ' target/site/jacoco/jacoco.csv
               echo ""
-              echo "El gate exige >=85% sobre la logica de negocio (excluye bootstrap, dto, controllers y adapters de I/O)."
-              echo "Si este job esta en verde, el gate paso."
+              # Numero informativo: todas las clases, incluye los edges excluidos
+              # del gate (por eso es mas bajo; no es el numero que se exige).
+              awk -F, 'NR>1 {m+=$4; c+=$5} END {printf "_Referencia: cobertura de todas las clases del reporte (incluye edges no unit-testeables): %.1f%%_\n", 100*c/(c+m)}' target/site/jacoco/jacoco.csv
             else
               echo "No se genero el reporte de cobertura (el build fallo antes)."
             fi
