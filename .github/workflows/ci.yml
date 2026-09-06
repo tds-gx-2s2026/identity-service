@@ -21,8 +21,9 @@ jobs:
     name: Unit tests + coverage gate
     runs-on: ubuntu-latest
     env:
-      # Ruta del host (fuera del workspace) donde cae el repo Maven, para cachear.
-      MAVEN_CACHE: ${{ runner.temp }}/m2
+      # Ruta del host donde cae el repo Maven, para que actions/cache la persista
+      # entre corridas (compose la monta en /root/.m2 dentro del contenedor).
+      MAVEN_CACHE: ${{ github.workspace }}/.m2-cache
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,7 +31,7 @@ jobs:
       - name: Cache Maven repo
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/m2
+          path: ${{ github.workspace }}/.m2-cache
           key: m2-${{ hashFiles('pom.xml') }}
           restore-keys: m2-
 
@@ -77,7 +78,7 @@ jobs:
     name: Integration tests
     runs-on: ubuntu-latest
     env:
-      MAVEN_CACHE: ${{ runner.temp }}/m2
+      MAVEN_CACHE: ${{ github.workspace }}/.m2-cache
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -85,7 +86,7 @@ jobs:
       - name: Cache Maven repo
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/m2
+          path: ${{ github.workspace }}/.m2-cache
           key: m2-${{ hashFiles('pom.xml') }}
           restore-keys: m2-
 
