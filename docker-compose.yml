@@ -1,3 +1,23 @@
+# --- Config compartida por los runners de test (anchors YAML, para no repetir) ---
+# `<<: *maven-runner` mezcla estas claves dentro de un servicio; `*db-env` reusa
+# las variables de conexion. Los anchors deben definirse ANTES de usarse.
+x-maven-runner: &maven-runner
+  image: maven:3.9.16-eclipse-temurin-17
+  working_dir: /workspace
+  volumes:
+    - .:/workspace
+    # Cache del repo Maven. Local: volumen nombrado (rapido, persistente).
+    # CI: se setea MAVEN_CACHE a una ruta del host para que actions/cache la
+    # guarde entre corridas (compose trata un valor con "/" como bind mount).
+    - ${MAVEN_CACHE:-identity_maven_repo}:/root/.m2
+
+x-db-env: &db-env
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_NAME: ${DB_NAME:-identity_db}
+  DB_USERNAME: ${DB_USERNAME:-identity_user}
+  DB_PASSWORD: ${DB_PASSWORD:-identity_pass}
+
 services:
   identity-service:
     build:
@@ -47,6 +67,38 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Runner containerizado COMPLETO (unit + integration + gate) para uso local.
+  # Corre todo dentro de un contenedor Maven/JDK17, sin toolchain en el host.
+  # Uso:  docker compose run --rm tests
+  # Postgres lo provee el servicio `postgres`; los tests lo alcanzan por el
+  # nombre de servicio `postgres` (no localhost) via DB_HOST.
+  tests:
+    <<: *maven-runner
+    command: ["./mvnw", "-B", "-ntp", "verify"]
+    environment: *db-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Lane UNITARIA (job `unit` de CI): solo Surefire + gate de cobertura.
+  # No necesita Postgres, por eso no declara `depends_on`.  ./mvnw test corre
+  # la fase `test` (unit) y dispara el check de JaCoCo.
+  unit-tests:
+    <<: *maven-runner
+    command: ["./mvnw", "-B", "-ntp", "test"]
+
+  # Lane de INTEGRACION (job `integration` de CI): Failsafe contra Postgres real.
+  # `-DskipUnitTests=true` saltea Surefire y el gate (que vive en la fase `test`),
+  # asi la cobertura se mide una sola vez, en el job unitario.
+  integration-tests:
+    <<: *maven-runner
+    command: ["./mvnw", "-B", "-ntp", "verify", "-DskipUnitTests=true"]
+    environment: *db-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   identity_pg_data:
   identity_media_data:
+  identity_maven_repo:
