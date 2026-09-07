@@ -15,18 +15,13 @@
 	<description>Microservicio de identidad y usuarios - UdeSA-X</description>
 	<properties>
 		<java.version>17</java.version>
+		<!-- Permiten correr cada suite por separado sin editar el pom:
+		     unitaria:     ./mvnw test        (equivale a verify -DskipIntegrationTests=true)
+		     integracion:  ./mvnw verify -DskipUnitTests=true
+		     ambas + gate: ./mvnw verify -->
+		<skipUnitTests>false</skipUnitTests>
+		<skipIntegrationTests>false</skipIntegrationTests>
 	</properties>
-	<dependencyManagement>
-		<dependencies>
-			<dependency>
-				<groupId>org.testcontainers</groupId>
-				<artifactId>testcontainers-bom</artifactId>
-				<version>2.0.5</version>
-				<type>pom</type>
-				<scope>import</scope>
-			</dependency>
-		</dependencies>
-	</dependencyManagement>
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -102,16 +97,6 @@
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
 			<scope>test</scope>
 		</dependency>
-		<dependency>
-			<groupId>org.testcontainers</groupId>
-			<artifactId>testcontainers-junit-jupiter</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.testcontainers</groupId>
-			<artifactId>testcontainers-postgresql</artifactId>
-			<scope>test</scope>
-		</dependency>
 	</dependencies>
 
 	<build>
@@ -119,6 +104,108 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+
+			<!-- Surefire corre la suite UNITARIA en la fase `test`.
+			     Excluye todo lo marcado con @Tag("integration"): son tests que no
+			     necesitan Postgres, Docker ni servicios externos. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<skipTests>${skipUnitTests}</skipTests>
+					<excludedGroups>integration</excludedGroups>
+				</configuration>
+			</plugin>
+
+			<!-- Failsafe corre la suite de INTEGRACION en las fases
+			     `integration-test`/`verify`. Escanea las mismas clases que Surefire
+			     pero solo ejecuta las marcadas con @Tag("integration"), contra un
+			     PostgreSQL real. Failsafe no rompe el build al fallar un test: deja
+			     que la fase `verify` reporte, para que los resultados queden visibles. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<skipTests>${skipIntegrationTests}</skipTests>
+					<groups>integration</groups>
+					<includes>
+						<include>**/*Test.java</include>
+						<include>**/*Tests.java</include>
+					</includes>
+				</configuration>
+				<executions>
+					<execution>
+						<goals>
+							<goal>integration-test</goal>
+							<goal>verify</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- JaCoCo mide la cobertura de la suite UNITARIA: el agente se engancha al
+			     fork de Surefire (fase `test`) y escribe target/jacoco.exec; el reporte
+			     HTML/XML sale de esos datos. La integracion NO cuenta para la cobertura,
+			     para no inflar el numero. Se saltea si se saltean los unit tests. -->
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>0.8.12</version>
+				<configuration>
+					<skip>${skipUnitTests}</skip>
+				</configuration>
+				<executions>
+					<execution>
+						<id>jacoco-prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>jacoco-report</id>
+						<phase>test</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+					<!-- El GATE: rompe el build si la cobertura de instrucciones de la
+					     logica de negocio queda por debajo del 85%. Se mide solo sobre
+					     unit tests (el agente esta enganchado a Surefire). Las exclusiones
+					     aplican SOLO al gate, no al reporte: el HTML sigue mostrando todo. -->
+					<execution>
+						<id>jacoco-check</id>
+						<phase>test</phase>
+						<goals>
+							<goal>check</goal>
+						</goals>
+						<configuration>
+							<excludes>
+								<!-- bootstrap de Spring: sin logica unit-testeable -->
+								<exclude>**/IdentityServiceApplication.class</exclude>
+								<!-- records de request/response: accessors autogenerados -->
+								<exclude>com/udesax/identity_service/dto/**</exclude>
+								<!-- capa HTTP fina: cubierta por slice + integration tests -->
+								<exclude>com/udesax/identity_service/controller/**</exclude>
+								<!-- adapters de I/O (filesystem / SMTP): cubiertos por integration -->
+								<exclude>**/LocalImageStorage*.class</exclude>
+								<exclude>**/Smtp*.class</exclude>
+							</excludes>
+							<rules>
+								<rule>
+									<element>BUNDLE</element>
+									<limits>
+										<limit>
+											<counter>INSTRUCTION</counter>
+											<value>COVEREDRATIO</value>
+											<minimum>0.85</minimum>
+										</limit>
+									</limits>
+								</rule>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 		</plugins>
 	</build>

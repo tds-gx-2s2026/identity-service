@@ -1,32 +1,51 @@
 package com.udesax.identity_service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 import java.sql.DriverManager;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers
+@Tag("integration")
 class FlywayMigrationIntegrationTest {
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>(DockerImageName.parse("postgres:18-alpine"));
+    // El Postgres lo provee el entorno (servicio `postgres` de docker-compose). Leemos
+    // la conexion de las mismas variables que usa la app; los defaults apuntan al compose
+    // local. Este test es dueño de su esquema: lo borra y lo recrea en cada caso.
+    private static String jdbcUrl() {
+        String explicit = System.getenv("DATABASE_URL");
+        if (explicit != null && !explicit.isBlank()) {
+            return explicit;
+        }
+        return "jdbc:postgresql://" + envOrDefault("DB_HOST", "localhost")
+                + ":" + envOrDefault("DB_PORT", "5432")
+                + "/" + envOrDefault("DB_NAME", "identity_db");
+    }
+
+    private static String dbUsername() {
+        return envOrDefault("DB_USERNAME", "identity_user");
+    }
+
+    private static String dbPassword() {
+        return envOrDefault("DB_PASSWORD", "identity_pass");
+    }
+
+    private static String envOrDefault(String key, String fallback) {
+        String value = System.getenv(key);
+        return (value == null || value.isBlank()) ? fallback : value;
+    }
 
     @BeforeEach
     void resetSchema() throws Exception {
         try (var connection = DriverManager.getConnection(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                jdbcUrl(), dbUsername(), dbPassword());
                 var statement = connection.createStatement()) {
             statement.execute("DROP SCHEMA public CASCADE");
             statement.execute("CREATE SCHEMA public");
@@ -74,9 +93,9 @@ class FlywayMigrationIntegrationTest {
         return new SpringApplicationBuilder(IdentityServiceApplication.class)
                 .web(WebApplicationType.NONE)
                 .run(
-                        "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
-                        "--spring.datasource.username=" + POSTGRES.getUsername(),
-                        "--spring.datasource.password=" + POSTGRES.getPassword(),
+                        "--spring.datasource.url=" + jdbcUrl(),
+                        "--spring.datasource.username=" + dbUsername(),
+                        "--spring.datasource.password=" + dbPassword(),
                         "--spring.jpa.hibernate.ddl-auto=validate",
                         "--spring.flyway.enabled=true");
     }
@@ -85,9 +104,9 @@ class FlywayMigrationIntegrationTest {
         return new SpringApplicationBuilder(IdentityServiceApplication.class)
                 .web(WebApplicationType.NONE)
                 .run(
-                        "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
-                        "--spring.datasource.username=" + POSTGRES.getUsername(),
-                        "--spring.datasource.password=" + POSTGRES.getPassword(),
+                        "--spring.datasource.url=" + jdbcUrl(),
+                        "--spring.datasource.username=" + dbUsername(),
+                        "--spring.datasource.password=" + dbPassword(),
                         "--spring.jpa.hibernate.ddl-auto=none",
                         "--spring.flyway.enabled=true",
                         "--spring.flyway.target=3");
@@ -104,7 +123,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(4);
+        assertThat(appliedMigrations).isEqualTo(5);
         assertThat(usersTable).isEqualTo(1);
 
         Integer authSessionsTable = jdbc.queryForObject(

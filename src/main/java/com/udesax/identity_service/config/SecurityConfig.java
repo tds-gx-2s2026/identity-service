@@ -3,6 +3,7 @@ package com.udesax.identity_service.config;
 import com.udesax.identity_service.service.AccessTokenValidationService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -40,17 +41,22 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
-            AccessTokenValidationService accessTokenValidationService) throws Exception {
+            AccessTokenValidationService accessTokenValidationService,
+            Environment environment) throws Exception {
+        String internalApiKey = environment.getProperty("internal.api-key", "");
         return http
                 .cors(cors -> {})
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/**", "/actuator/**", "/media/**").permitAll()
+                        .requestMatchers("/internal/**").hasRole("SERVICE")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(
                         (request, response, exception) -> response.sendError(HttpStatus.UNAUTHORIZED.value())))
                 .addFilterBefore(new JwtAuthenticationFilter(accessTokenValidationService),
+                        UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new InternalApiKeyAuthenticationFilter(internalApiKey),
                         UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
