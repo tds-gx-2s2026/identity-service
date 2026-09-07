@@ -2,6 +2,7 @@ package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.EmailVerificationToken;
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
 import com.udesax.identity_service.exception.EmailVerificationTokenExpiredException;
 import com.udesax.identity_service.exception.InvalidEmailFormatException;
@@ -22,6 +23,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,6 +41,29 @@ class UserServiceTest {
     @Mock private EmailVerificationTokenRepository tokenRepository;
     @Mock private VerificationEmailSender verificationEmailSender;
     @InjectMocks private UserService userService;
+
+    @Test
+    void activeUsersPreservaElOrdenSolicitadoYOmitieCuentasNoActivasOInexistentes() {
+        UUID firstId = UUID.randomUUID();
+        UUID suspendedId = UUID.randomUUID();
+        UUID missingId = UUID.randomUUID();
+        UUID lastId = UUID.randomUUID();
+        User first = user(firstId, AccountStatus.ACTIVE);
+        User suspended = user(suspendedId, AccountStatus.SUSPENDED);
+        User last = user(lastId, AccountStatus.ACTIVE);
+        when(userRepository.findAllById(List.of(lastId, suspendedId, missingId, firstId)))
+                .thenReturn(List.of(first, suspended, last));
+
+        assertThat(userService.activeUsers(List.of(lastId, suspendedId, missingId, firstId)))
+                .containsExactly(last, first);
+    }
+
+    private User user(UUID id, AccountStatus status) {
+        User user = new User();
+        user.setId(id);
+        user.setStatus(status);
+        return user;
+    }
 
     @Test
     void alRegistrar_laContrasenaSeGuardaEncriptada() {

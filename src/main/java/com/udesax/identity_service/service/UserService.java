@@ -26,6 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.client.RestTemplate;
@@ -190,6 +194,16 @@ public class UserService {
         User user = userRepository.findById(userId).orElseThrow(UserNotFoundException::new);
         requireActive(user);
         return user;
+    }
+
+    public List<User> activeUsers(List<UUID> userIds) {
+        Map<UUID, User> activeUsersById = userRepository.findAllById(userIds).stream()
+                .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        return userIds.stream()
+                .map(activeUsersById::get)
+                .filter(java.util.Objects::nonNull)
+                .toList();
     }
 
     public User activeUserForUpdate(UUID userId) {

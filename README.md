@@ -175,6 +175,16 @@ soft-delete y suspension revocan todas las sesiones del usuario. Los refresh
 tokens anteriores a la migracion `V4` exigen un nuevo login porque no existe una
 asociacion de sesion retroactiva confiable.
 
+### Perfiles públicos para composición de Feed
+
+`POST /internal/users/profiles` recibe
+`{"ids":["uuid"]}` (máximo 100). Devuelve únicamente `id`, `username`,
+`displayName` y `avatarUrl` de cuentas activas; nunca expone email ni estado de
+seguridad. Post-service utiliza este contrato después de obtener de Social la
+lista de autores que el viewer está autorizado a ver.
+
+### Privacidad para servicios internos
+
 ```text
 GET /internal/users/{id}
 ```
@@ -185,9 +195,12 @@ completo. `isPrivate` es `false` por defecto (las cuentas nacen públicas).
 Usuario inexistente responde `400`; usuario suspendido o eliminado responde
 `403`, igual que el resto de los endpoints que dependen de `activeUser`.
 
-Esta ruta queda sin autenticación (`permitAll`) por ahora — es una decisión
-de seguridad pendiente de discutir en equipo, no una omisión. Ver PR #27
-para el contexto completo.
+Todas las rutas `/internal/**` requieren el header `X-Internal-Api-Key` con el
+valor configurado en `INTERNAL_API_KEY`. Si la variable falta, está vacía o el
+header no coincide, Identity responde `401`; nunca acepta un Bearer de usuario
+como reemplazo. Cada servicio consumidor debe recibir la misma credencial por
+su entorno y no debe versionarla ni exponerla al cliente mobile.
+
 
 ### Problemas comunes
 

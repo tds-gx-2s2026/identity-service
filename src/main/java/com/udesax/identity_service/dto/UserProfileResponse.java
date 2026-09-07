@@ -9,15 +9,7 @@ public record UserProfileResponse(UUID id, String email, String username, String
 
     public static UserProfileResponse from(User user) {
         return new UserProfileResponse(user.getId(), user.getEmail(), user.getUsername(),
-                user.getDisplayName(), user.getBio(), avatarUrl(user),
-                mediaUrl(user.getHeaderKey()), user.isPrivate());
-    }
-
-    private static String avatarUrl(User user) {
-        return user.getAvatarKey() == null ? "/media/default-avatar.svg" : mediaUrl(user.getAvatarKey());
-    }
-
-    private static String mediaUrl(String key) {
-        return key == null ? null : "/media/" + key;
+                user.getDisplayName(), user.getBio(), MediaUrls.avatar(user),
+                MediaUrls.media(user.getHeaderKey()), user.isPrivate());
     }
 }
