@@ -123,7 +123,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(4);
+        assertThat(appliedMigrations).isEqualTo(5);
         assertThat(usersTable).isEqualTo(1);
 
         Integer authSessionsTable = jdbc.queryForObject(

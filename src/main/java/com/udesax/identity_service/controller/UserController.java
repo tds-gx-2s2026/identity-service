@@ -4,9 +4,11 @@ import com.udesax.identity_service.dto.DeleteAccountRequest;
 import com.udesax.identity_service.dto.UpdateProfileRequest;
 import com.udesax.identity_service.dto.UserProfileResponse;
 import com.udesax.identity_service.dto.ChangePasswordRequest;
+import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import com.udesax.identity_service.service.PasswordChangeService;
 import com.udesax.identity_service.service.ProfileImageService;
 import com.udesax.identity_service.service.UserService;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +36,12 @@ public class UserController {
     public UserProfileResponse update(@Valid @RequestBody UpdateProfileRequest request,
             Authentication authentication) {
         return UserProfileResponse.from(userService.updateProfile(userId(authentication), request));
+    }
+    
+    @PatchMapping("/privacy")
+    public UserProfileResponse updatePrivacy(@Valid @RequestBody UpdatePrivacyRequest request,
+            Authentication authentication) {
+        return UserProfileResponse.from(userService.updatePrivacy(userId(authentication), request));
     }
 
     @DeleteMapping

@@ -175,6 +175,20 @@ soft-delete y suspension revocan todas las sesiones del usuario. Los refresh
 tokens anteriores a la migracion `V4` exigen un nuevo login porque no existe una
 asociacion de sesion retroactiva confiable.
 
+```text
+GET /internal/users/{id}
+```
+
+Devuelve `{ id, isPrivate }` para que otros servicios (por ejemplo
+`social-service`) consulten si una cuenta es privada sin exponer el perfil
+completo. `isPrivate` es `false` por defecto (las cuentas nacen públicas).
+Usuario inexistente responde `400`; usuario suspendido o eliminado responde
+`403`, igual que el resto de los endpoints que dependen de `activeUser`.
+
+Esta ruta queda sin autenticación (`permitAll`) por ahora — es una decisión
+de seguridad pendiente de discutir en equipo, no una omisión. Ver PR #27
+para el contexto completo.
+
 ### Problemas comunes
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la
