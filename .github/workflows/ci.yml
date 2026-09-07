@@ -1,0 +1,113 @@
+name: CI
+
+# Corre en cada Pull Request y en cada push a main (criterio del issue #179/#67).
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+# Si llega un commit nuevo al mismo ref, cancela el run viejo (ahorra minutos).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Job 1: lane UNITARIA + gate de cobertura (rapido, sin base de datos).
+  # GitHub Actions solo orquesta Docker: el build/test corre DENTRO del
+  # contenedor `unit-tests` de docker-compose, no en el toolchain del runner.
+  # ---------------------------------------------------------------------------
+  unit:
+    name: Unit tests + coverage gate
+    runs-on: ubuntu-latest
+    env:
+      # Ruta del host donde cae el repo Maven, para que actions/cache la persista
+      # entre corridas (compose la monta en /root/.m2 dentro del contenedor).
+      MAVEN_CACHE: ${{ github.workspace }}/.m2-cache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Maven repo
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.m2-cache
+          key: m2-${{ hashFiles('pom.xml') }}
+          restore-keys: m2-
+
+      - name: Run unit lane (containerized)
+        run: docker compose run --rm unit-tests
+
+      # Reporte de cobertura SIEMPRE (tambien si el job falla): asi queda visible.
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage
+          path: target/site/jacoco
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo "### Unit tests + coverage gate"
+            echo ""
+            if [ -f target/site/jacoco/jacoco.csv ]; then
+              # Numero del GATE: cobertura de instrucciones sobre la logica de
+              # negocio, aplicando las MISMAS exclusiones que jacoco:check
+              # (bootstrap, dto, controllers, adapters de I/O). Debe ser >=85%.
+              awk -F, '
+                NR>1 {
+                  pkg=$2; cls=$3;
+                  if (pkg ~ /\.dto$/ || pkg ~ /\.controller$/) next;
+                  if (cls=="IdentityServiceApplication") next;
+                  if (cls ~ /^LocalImageStorage/ || cls ~ /^Smtp/) next;
+                  m+=$4; c+=$5;
+                } END {printf "**Gate — cobertura de logica de negocio: %.1f%%** (minimo exigido: 85%%)\n", 100*c/(c+m)}
+              ' target/site/jacoco/jacoco.csv
+              echo ""
+              # Numero informativo: todas las clases, incluye los edges excluidos
+              # del gate (por eso es mas bajo; no es el numero que se exige).
+              awk -F, 'NR>1 {m+=$4; c+=$5} END {printf "_Referencia: cobertura de todas las clases del reporte (incluye edges no unit-testeables): %.1f%%_\n", 100*c/(c+m)}' target/site/jacoco/jacoco.csv
+            else
+              echo "No se genero el reporte de cobertura (el build fallo antes)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Job 2: lane de INTEGRACION (Failsafe contra un PostgreSQL real).
+  # Corre en paralelo con `unit`. El Postgres lo levanta docker-compose como
+  # servicio aislado; el contenedor de tests lo alcanza por el nombre `postgres`.
+  # ---------------------------------------------------------------------------
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    env:
+      MAVEN_CACHE: ${{ github.workspace }}/.m2-cache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Maven repo
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.m2-cache
+          key: m2-${{ hashFiles('pom.xml') }}
+          restore-keys: m2-
+
+      - name: Run integration lane (containerized, real Postgres)
+        run: docker compose run --rm integration-tests
+
+      - name: Upload integration test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failsafe-reports
+          path: target/failsafe-reports

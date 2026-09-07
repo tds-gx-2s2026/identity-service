@@ -207,6 +207,98 @@ docker compose up --build --wait
 
 No usar `down -v` si se necesitan conservar los datos locales.
 
+## Testing y pipeline de CI
+
+El proyecto separa los tests en dos suites que corren por vias distintas y
+cumplen objetivos distintos:
+
+- **Unit tests**: rapidos y herméticos. No necesitan PostgreSQL, Docker ni
+  ningun servicio externo. Cubren la logica de negocio (services y reglas de
+  dominio) con Mockito o instanciacion directa.
+- **Integration tests**: levantan el contexto de Spring contra un **PostgreSQL
+  real** y ejecutan las **migraciones Flyway**. Verifican que las piezas
+  funcionen juntas (persistencia, seguridad HTTP, concurrencia).
+
+La separacion se hace con la anotacion `@Tag("integration")` de JUnit 5. Maven
+corre los unit tests en la fase `test` (plugin Surefire) y los integration en la
+fase `verify` (plugin Failsafe).
+
+### Reproducir lo que corre CI (via containerizada)
+
+CI no ejecuta Maven en el host: orquesta Docker y corre cada comando **dentro de
+un contenedor** Maven/JDK 17 definido en `docker-compose.yml`. Los mismos
+comandos se pueden correr localmente y dan el mismo resultado. Solo hace falta
+Docker; no es necesario tener Java ni Maven instalados.
+
+```bash
+# Todo junto: build + unit + integration + gate de cobertura
+docker compose run --rm tests
+
+# Solo unit tests + gate de cobertura (sin base de datos)
+docker compose run --rm unit-tests
+
+# Solo integration tests, contra un PostgreSQL real levantado por Compose
+docker compose run --rm integration-tests
+```
+
+`integration-tests` depende del servicio `postgres` y espera a que este
+saludable antes de arrancar; los tests lo alcanzan por el nombre de servicio
+`postgres` dentro de la red de Compose (no por `localhost`).
+
+### Alternativa sin contenedor (requiere Java 17 y Maven wrapper)
+
+Util para iterar rapido en el IDE. Los unit tests no necesitan nada externo:
+
+```bash
+./mvnw test                      # unit tests + gate de cobertura
+```
+
+Los integration tests necesitan un PostgreSQL accesible. Levantarlo con Compose
+y correr solo la suite de integracion:
+
+```bash
+docker compose up -d postgres
+./mvnw verify -DskipUnitTests=true   # solo integration tests
+```
+
+Por defecto la conexion apunta a `localhost:5432` con las credenciales del
+servicio `postgres`. Se puede sobrescribir con las variables `DB_HOST`,
+`DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` (o `DATABASE_URL`).
+
+### Cobertura y gate del 85%
+
+JaCoCo mide la cobertura de los **unit tests** (no de los integration, para no
+inflar el numero). El build **falla** si la cobertura de instrucciones de la
+logica de negocio queda por debajo del **85%**. El gate excluye codigo sin
+logica unit-testeable —el bootstrap de Spring, los DTOs, los controllers (capa
+HTTP fina, cubierta por slice e integration tests) y los adapters de I/O
+(`LocalImageStorage`, `Smtp*`)— pero el reporte HTML sigue mostrando todas las
+clases.
+
+Tras correr los unit tests, el reporte queda en:
+
+```text
+target/site/jacoco/index.html
+```
+
+### Pipeline en GitHub Actions
+
+El workflow `.github/workflows/ci.yml` corre en cada **Pull Request** y en cada
+**push a `main`**, con dos jobs en paralelo:
+
+- **Unit tests + coverage gate** — corre `unit-tests` y publica el reporte de
+  cobertura (JaCoCo) y los resultados de Surefire como artifacts.
+- **Integration tests** — corre `integration-tests` contra PostgreSQL real y
+  publica los reportes de Failsafe.
+
+Ambos jobs suben sus reportes con `if: always()`, de modo que quedan
+disponibles como artifacts de la corrida **incluso cuando el pipeline falla**.
+
+`main` debe configurarse con proteccion de rama exigiendo que ambos checks
+—*Unit tests + coverage gate* e *Integration tests*— pasen antes de poder
+mergear (**Settings → Branches** en GitHub; requiere permisos de admin de la
+organizacion y no lo resuelve el workflow por si solo).
+
 ## Despliegue en AWS
 
 Usar Amazon RDS for PostgreSQL dentro de subredes privadas. El servicio debe
