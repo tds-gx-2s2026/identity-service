@@ -6,6 +6,7 @@ import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.UserNotFoundException;
 import com.udesax.identity_service.service.UserService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Tag("integration")
 class InternalUserControllerHttpTest {
 
     @DynamicPropertySource
