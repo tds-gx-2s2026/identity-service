@@ -26,6 +26,9 @@ import org.springframework.web.util.HtmlUtils;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 
 @Service
@@ -166,8 +169,12 @@ public class UserService {
     }
 
     public List<User> activeUsers(List<UUID> userIds) {
-        return userRepository.findAllById(userIds).stream()
+        Map<UUID, User> activeUsersById = userRepository.findAllById(userIds).stream()
                 .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        return userIds.stream()
+                .map(activeUsersById::get)
+                .filter(java.util.Objects::nonNull)
                 .toList();
     }
 
