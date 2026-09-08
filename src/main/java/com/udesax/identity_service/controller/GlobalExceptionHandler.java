@@ -6,6 +6,7 @@ import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
+import com.udesax.identity_service.exception.UserNotFoundException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -66,6 +67,12 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, String>> handleInvalidAccessToken(InvalidAccessTokenException exception) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("error", "Token de acceso inválido"));
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    ResponseEntity<Map<String, String>> handleUserNotFound(UserNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", "Usuario no encontrado"));
     }
 
     @ExceptionHandler({DataAccessException.class, TransactionException.class})
