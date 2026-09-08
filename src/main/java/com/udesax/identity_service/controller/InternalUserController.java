@@ -1,7 +1,6 @@
 package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.dto.UserPrivacyResponse;
-import com.udesax.identity_service.dto.PublicProfileResponse;
 import com.udesax.identity_service.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,10 +20,5 @@ public class InternalUserController {
     @GetMapping("/{id}")
     public UserPrivacyResponse privacy(@PathVariable UUID id) {
         return UserPrivacyResponse.from(userService.activeUser(id));
-    }
-
-    @GetMapping("/{id}/profile")
-    public PublicProfileResponse profile(@PathVariable UUID id) {
-        return PublicProfileResponse.from(userService.activeUser(id));
     }
 }
