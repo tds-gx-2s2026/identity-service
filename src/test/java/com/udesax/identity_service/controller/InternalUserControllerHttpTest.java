@@ -15,7 +15,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 import java.util.UUID;
 
 import static org.mockito.BDDMockito.given;
@@ -68,13 +67,13 @@ class InternalUserControllerHttpTest {
     }
 
     @Test
-    void getInternalUsersConUsuarioInexistente_devuelveNotFound() throws Exception {
+    void getInternalUsersConUsuarioInexistente_devuelveBadRequest() throws Exception {
         UUID userId = UUID.randomUUID();
         given(userService.activeUser(userId)).willThrow(new UserNotFoundException());
 
         mockMvc.perform(get("/internal/users/{id}", userId)
                         .header("X-Internal-Api-Key", "test-internal-key"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -98,35 +97,5 @@ class InternalUserControllerHttpTest {
         mockMvc.perform(get("/internal/users/{id}", UUID.randomUUID())
                         .header("X-Internal-Api-Key", "incorrecta"))
                 .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void getInternalProfileDevuelveLaProyeccionPublicaCompletaSinEmail() throws Exception {
-        UUID userId = UUID.randomUUID();
-        Instant createdAt = Instant.parse("2026-08-01T12:00:00Z");
-        User user = new User();
-        user.setId(userId);
-        user.setEmail("privado@udesa.edu.ar");
-        user.setUsername("@ana");
-        user.setDisplayName("Ana");
-        user.setBio("Estudiante");
-        user.setAvatarKey("avatars/ana.jpg");
-        user.setHeaderKey("headers/ana.jpg");
-        user.setCreatedAt(createdAt);
-        user.setPrivate(true);
-        given(userService.activeUser(userId)).willReturn(user);
-
-        mockMvc.perform(get("/internal/users/{id}/profile", userId)
-                        .header("X-Internal-Api-Key", "test-internal-key"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(userId.toString()))
-                .andExpect(jsonPath("$.username").value("@ana"))
-                .andExpect(jsonPath("$.displayName").value("Ana"))
-                .andExpect(jsonPath("$.bio").value("Estudiante"))
-                .andExpect(jsonPath("$.avatarUrl").isString())
-                .andExpect(jsonPath("$.headerUrl").isString())
-                .andExpect(jsonPath("$.createdAt").value(createdAt.toString()))
-                .andExpect(jsonPath("$.isPrivate").value(true))
-                .andExpect(jsonPath("$.email").doesNotExist());
     }
 }

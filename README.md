@@ -375,12 +375,6 @@ streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`)
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
 Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
 
-Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
-`X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,
-display name, bio, avatar, portada, fecha de registro y privacidad. Nunca incluye
-email, credenciales ni estado administrativo. Mobile no consume esta ruta
-directamente; `post-service` la usa al construir `GET /profiles/{id}`.
-
 El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
 compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
 se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
