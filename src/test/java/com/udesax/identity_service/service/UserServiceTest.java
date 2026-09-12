@@ -1,8 +1,9 @@
 package com.udesax.identity_service.service;
 
+import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.EmailVerificationToken;
 import com.udesax.identity_service.entity.User;
-import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
 import com.udesax.identity_service.exception.EmailVerificationTokenExpiredException;
 import com.udesax.identity_service.exception.InvalidEmailFormatException;
@@ -11,10 +12,13 @@ import com.udesax.identity_service.exception.InvalidRegistrationFieldException;
 import com.udesax.identity_service.exception.InvalidUsernameFormatException;
 import com.udesax.identity_service.exception.TermsNotAcceptedException;
 import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
+import com.udesax.identity_service.exception.UserNotFoundException;
 import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -56,6 +60,25 @@ class UserServiceTest {
 
         assertThat(userService.activeUsers(List.of(lastId, suspendedId, missingId, firstId)))
                 .containsExactly(last, first);
+    }
+
+    @Test
+    void activeUserConUsuarioInexistenteLanzaUserNotFound() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.activeUser(userId))
+                .isInstanceOf(UserNotFoundException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AccountStatus.class, names = {"SUSPENDED", "DELETED"})
+    void activeUserConUsuarioNoActivoLanzaAccountSuspended(AccountStatus status) {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, status)));
+
+        assertThatThrownBy(() -> userService.activeUser(userId))
+                .isInstanceOf(AccountSuspendedException.class);
     }
 
     private User user(UUID id, AccountStatus status) {

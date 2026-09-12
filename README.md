@@ -192,8 +192,10 @@ GET /internal/users/{id}
 Devuelve `{ id, isPrivate }` para que otros servicios (por ejemplo
 `social-service`) consulten si una cuenta es privada sin exponer el perfil
 completo. `isPrivate` es `false` por defecto (las cuentas nacen públicas).
-Usuario inexistente responde `400`; usuario suspendido o eliminado responde
-`403`, igual que el resto de los endpoints que dependen de `activeUser`.
+Un usuario inexistente, suspendido o eliminado responde `404`. La misma
+semántica aplica a `GET /internal/users/{id}/profile`. Este mapeo es específico
+de estas proyecciones internas: no cambia cómo el resto de los endpoints de
+Identity representa esas condiciones.
 
 Todas las rutas `/internal/**` requieren el header `X-Internal-Api-Key` con el
 valor configurado en `INTERNAL_API_KEY`. Si la variable falta, está vacía o el
@@ -378,8 +380,9 @@ Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
 Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
 `X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,
 display name, bio, avatar, portada, fecha de registro y privacidad. Nunca incluye
-email, credenciales ni estado administrativo. Mobile no consume esta ruta
-directamente; `post-service` la usa al construir `GET /profiles/{id}`.
+email, credenciales ni estado administrativo. Una cuenta inexistente, suspendida
+o eliminada responde `404`. Mobile no consume esta ruta directamente;
+`post-service` la usa al construir `GET /profiles/{id}`.
 
 El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
 compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que

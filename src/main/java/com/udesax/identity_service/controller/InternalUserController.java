@@ -2,14 +2,19 @@ package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.dto.UserPrivacyResponse;
 import com.udesax.identity_service.dto.PublicProfileResponse;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.UserNotFoundException;
 import com.udesax.identity_service.service.UserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import java.util.function.Function;
 
 @RestController
 @RequestMapping("/internal/users")
@@ -19,12 +24,20 @@ public class InternalUserController {
     private final UserService userService;
 
     @GetMapping("/{id}")
-    public UserPrivacyResponse privacy(@PathVariable UUID id) {
-        return UserPrivacyResponse.from(userService.activeUser(id));
+    public ResponseEntity<UserPrivacyResponse> privacy(@PathVariable UUID id) {
+        return activeUserProjection(id, UserPrivacyResponse::from);
     }
 
     @GetMapping("/{id}/profile")
-    public PublicProfileResponse profile(@PathVariable UUID id) {
-        return PublicProfileResponse.from(userService.activeUser(id));
+    public ResponseEntity<PublicProfileResponse> profile(@PathVariable UUID id) {
+        return activeUserProjection(id, PublicProfileResponse::from);
+    }
+
+    private <T> ResponseEntity<T> activeUserProjection(UUID id, Function<User, T> projection) {
+        try {
+            return ResponseEntity.ok(projection.apply(userService.activeUser(id)));
+        } catch (UserNotFoundException | AccountSuspendedException ignored) {
+            return ResponseEntity.notFound().build();
+        }
     }
 }
