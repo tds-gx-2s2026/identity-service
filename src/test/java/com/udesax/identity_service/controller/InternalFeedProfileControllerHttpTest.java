@@ -43,6 +43,7 @@ class InternalFeedProfileControllerHttpTest {
         user.setUsername("@ana");
         user.setDisplayName("Ana");
         user.setEmail("privado@udesa.edu.ar");
+        user.setPrivate(true);
         given(userService.activeUsers(List.of(userId))).willReturn(List.of(user));
 
         mockMvc.perform(post("/internal/users/profiles")
@@ -54,6 +55,7 @@ class InternalFeedProfileControllerHttpTest {
                 .andExpect(jsonPath("$[0].username").value("@ana"))
                 .andExpect(jsonPath("$[0].displayName").value("Ana"))
                 .andExpect(jsonPath("$[0].avatarUrl").value("/media/default-avatar.svg"))
+                .andExpect(jsonPath("$[0].isPrivate").value(true))
                 .andExpect(jsonPath("$[0].email").doesNotExist());
     }
 

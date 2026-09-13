@@ -17,15 +17,17 @@ class FeedProfileResponseTest {
         user.setUsername("@fran");
         user.setDisplayName("Fran");
         user.setEmail("privado@udesa.edu.ar");
+        user.setPrivate(true);
 
         FeedProfileResponse response = FeedProfileResponse.from(user);
 
         assertThat(response.username()).isEqualTo("@fran");
         assertThat(response.displayName()).isEqualTo("Fran");
         assertThat(response.avatarUrl()).isEqualTo("/media/default-avatar.svg");
+        assertThat(response.isPrivate()).isTrue();
         assertThat(Arrays.stream(FeedProfileResponse.class.getRecordComponents())
                 .map(component -> component.getName()))
-                .containsExactly("id", "username", "displayName", "avatarUrl")
+                .containsExactly("id", "username", "displayName", "avatarUrl", "isPrivate")
                 .doesNotContain("email", "status", "passwordHash");
     }
 
@@ -40,5 +42,6 @@ class FeedProfileResponseTest {
         assertThat(FeedProfileResponse.from(user).avatarUrl())
                 .isEqualTo(UserProfileResponse.from(user).avatarUrl())
                 .isEqualTo("/media/avatars/fran.png");
+        assertThat(FeedProfileResponse.from(user).isPrivate()).isFalse();
     }
 }
