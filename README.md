@@ -179,9 +179,11 @@ asociacion de sesion retroactiva confiable.
 
 `POST /internal/users/profiles` recibe
 `{"ids":["uuid"]}` (máximo 100). Devuelve únicamente `id`, `username`,
-`displayName` y `avatarUrl` de cuentas activas; nunca expone email ni estado de
-seguridad. Post-service utiliza este contrato después de obtener de Social la
-lista de autores que el viewer está autorizado a ver.
+`displayName`, `avatarUrl` e `isPrivate` de cuentas activas; nunca expone email
+ni estado de seguridad. `isPrivate` conserva el valor real de la cuenta y es
+`false` por defecto. Post-service utiliza este contrato después de obtener de
+Social la lista de autores que el viewer está autorizado a ver y para filtrar en
+lote las respuestas de cuentas protegidas.
 
 ### Privacidad para servicios internos
 
