@@ -32,6 +32,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestTemplate;
 
 @Service
@@ -53,6 +55,9 @@ public class UserService {
 
     @Value("${app.social-service.base-url}")
     private String socialServiceBaseUrl;
+
+    @Value("${internal.api-key}")
+    private String internalApiKey;
 
     public User register(String email, String rawPassword, String username, String displayName,
             boolean termsAccepted) {
@@ -170,7 +175,9 @@ public class UserService {
 
     private void acceptPendingFollows(UUID userId) {
         String url = socialServiceBaseUrl + "/internal/users/" + userId + "/accept-pending-follows";
-        restTemplate.postForEntity(url, null, Void.class);
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Internal-Api-Key", internalApiKey);
+        restTemplate.postForEntity(url, new HttpEntity<>(headers), Void.class);
     }
 
     @Transactional

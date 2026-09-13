@@ -13,6 +13,7 @@ import com.udesax.identity_service.exception.InvalidUsernameFormatException;
 import com.udesax.identity_service.exception.TermsNotAcceptedException;
 import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
 import com.udesax.identity_service.exception.UserNotFoundException;
+import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.client.RestTemplate;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -33,6 +37,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,6 +49,7 @@ class UserServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private EmailVerificationTokenRepository tokenRepository;
     @Mock private VerificationEmailSender verificationEmailSender;
+    @Mock private RestTemplate restTemplate;
     @InjectMocks private UserService userService;
 
     @Test
@@ -240,6 +246,40 @@ class UserServiceTest {
         verify(tokenRepository, org.mockito.Mockito.times(2)).save(any(EmailVerificationToken.class));
         verify(verificationEmailSender).sendVerificationToken(
                 org.mockito.ArgumentMatchers.eq("ana@udesa.edu.ar"), any(String.class));
+    }
+
+    @Test
+    void alPasarDePrivadaAPublica_envianElHeaderDeApiKeyInternoAlAceptarFollows() {
+        UUID userId = UUID.randomUUID();
+        User user = user(userId, AccountStatus.ACTIVE);
+        user.setPrivate(true);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        ReflectionTestUtils.setField(userService, "socialServiceBaseUrl", "http://social-service");
+        ReflectionTestUtils.setField(userService, "internalApiKey", "service-secret");
+
+        userService.updatePrivacy(userId, new UpdatePrivacyRequest(false));
+
+        ArgumentCaptor<HttpEntity> captor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(restTemplate).postForEntity(
+                eq("http://social-service/internal/users/" + userId + "/accept-pending-follows"),
+                captor.capture(),
+                eq(Void.class));
+        assertThat(captor.getValue().getHeaders().getFirst("X-Internal-Api-Key"))
+                .isEqualTo("service-secret");
+    }
+
+    @Test
+    void alPasarDePublicaAPrivada_noSeAceptanFollowsPendientes() {
+        UUID userId = UUID.randomUUID();
+        User user = user(userId, AccountStatus.ACTIVE);
+        user.setPrivate(false);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        userService.updatePrivacy(userId, new UpdatePrivacyRequest(true));
+
+        verify(restTemplate, never()).postForEntity(any(String.class), any(), any());
     }
 
     private void prepareSuccessfulRegistration() {
