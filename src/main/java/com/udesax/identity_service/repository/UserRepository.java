@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,4 +32,36 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.passwordResetToken = :token")
     Optional<User> findByPasswordResetTokenForUpdate(@Param("token") String token);
+
+    /**
+     * Búsqueda de usuarios ACTIVE por handle o display name, parcial y
+     * case-insensitive, rankeada (exact handle -> prefix handle -> prefix name
+     * -> contains) y paginada por offset. Los patrones LIKE llegan ya escapados
+     * (ESCAPE '\'); `exactHandle` es igualdad exacta.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT u.* FROM users u
+                    WHERE u.status = 'ACTIVE'
+                      AND ( u.username_normalized LIKE :contains ESCAPE '\\'
+                            OR LOWER(u.display_name) LIKE :contains ESCAPE '\\' )
+                    ORDER BY
+                      CASE
+                        WHEN u.username_normalized = :exactHandle THEN 0
+                        WHEN u.username_normalized LIKE :prefixHandle ESCAPE '\\' THEN 1
+                        WHEN LOWER(u.display_name) LIKE :prefixName ESCAPE '\\' THEN 2
+                        ELSE 3
+                      END,
+                      u.username_normalized ASC
+                    LIMIT :limit OFFSET :offset
+                    """,
+            nativeQuery = true)
+    List<User> searchActive(
+            @Param("contains") String contains,
+            @Param("exactHandle") String exactHandle,
+            @Param("prefixHandle") String prefixHandle,
+            @Param("prefixName") String prefixName,
+            @Param("limit") int limit,
+            @Param("offset") int offset);
 }

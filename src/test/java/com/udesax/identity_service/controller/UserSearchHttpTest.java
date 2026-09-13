@@ -1,0 +1,93 @@
+package com.udesax.identity_service.controller;
+
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.repository.UserRepository;
+import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AuthenticatedSession;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Tag("integration")
+class UserSearchHttpTest {
+
+  @Autowired private MockMvc mvc;
+  @Autowired private UserRepository users;
+  @MockitoBean private AccessTokenValidationService accessTokenValidationService;
+
+  @BeforeEach
+  void authenticateAnyBearer() {
+    when(accessTokenValidationService.validate(anyString()))
+        .thenReturn(new AuthenticatedSession(UUID.randomUUID(), Role.USER, UUID.randomUUID()));
+  }
+
+  @AfterEach
+  void clean() {
+    users.deleteAll();
+  }
+
+  private void user(String handle, String displayName, boolean isPrivate) {
+    User u = new User();
+    u.setUsername("@" + handle);
+    u.setUsernameNormalized("@" + handle.toLowerCase());
+    u.setDisplayName(displayName);
+    u.setEmail(handle + "@example.com");
+    u.setPasswordHash("x");
+    u.setStatus(AccountStatus.ACTIVE);
+    u.setPrivate(isPrivate);
+    users.saveAndFlush(u);
+  }
+
+  @Test
+  void findsPartialCaseInsensitiveIncludingPrivateAccounts() throws Exception {
+    user("juanperez", "Juan Perez", false);
+    user("anaprivate", "Ana Juana", true); // matches 'juan' via display name; private
+    user("otro", "Otro", false);
+
+    mvc.perform(
+            get("/users/search").param("q", "JUAN").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(2))
+        .andExpect(jsonPath("$.items[0].username").value("@juanperez")) // handle prefix ranks first
+        .andExpect(
+            jsonPath("$.items[?(@.username=='@anaprivate')].isPrivate").value(true));
+  }
+
+  @Test
+  void paginatesTwentyPerPageWithCursor() throws Exception {
+    for (int i = 0; i < 25; i++) {
+      user("juan" + String.format("%02d", i), "x", false);
+    }
+
+    mvc.perform(
+            get("/users/search").param("q", "juan").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(20))
+        .andExpect(jsonPath("$.nextCursor").isNotEmpty());
+  }
+
+  @Test
+  void rejectsEmptyQuery() throws Exception {
+    mvc.perform(
+            get("/users/search").param("q", "   ").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+        .andExpect(status().isBadRequest());
+  }
+}
