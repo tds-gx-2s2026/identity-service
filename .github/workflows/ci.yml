@@ -27,6 +27,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # diff-cover necesita el historial de la rama base para calcular el diff.
+          fetch-depth: 0
 
       - name: Cache Maven repo
         uses: actions/cache@v4
@@ -37,6 +40,21 @@ jobs:
 
       - name: Run unit lane (containerized)
         run: docker compose run --rm unit-tests
+
+      # Gate de cobertura de PARCHE (solo en PRs): exige que las lineas que el PR
+      # cambia esten cubiertas por tests. Es ADITIVO al piso fijo de 85% de
+      # jacoco:check y al resumen csv; ataca el hueco donde una feature nueva baja
+      # la cobertura global de 100% a 85% y aun asi pasa. diff-cover lee el mismo
+      # jacoco.xml que produjo la lane unitaria dentro del contenedor.
+      - name: Patch coverage gate (PR only)
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 -m pip install --quiet diff-cover
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          diff-cover target/site/jacoco/jacoco.xml \
+            --compare-branch=origin/${{ github.base_ref }} \
+            --src-roots src/main/java \
+            --fail-under=85
 
       # Reporte de cobertura SIEMPRE (tambien si el job falla): asi queda visible.
       - name: Upload coverage report
