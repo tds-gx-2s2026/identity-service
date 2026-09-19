@@ -1,0 +1,30 @@
+# Configuración
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: identity-service-config
+  namespace: tds-group-2
+data:
+  # TODO: reemplazar por el endpoint real cuando exista la base
+  db-host: "REEMPLAZAR-endpoint-postgres"
+  db-port: "5432"
+  db-name: "identity_db"
+  db-pool-size: "10"
+  db-pool-min-idle: "2"
+
+  # URL publica de identity vista desde afuera
+  app-base-url: "https://tds-group-2.tds-linar.udesa.edu.ar/api/identity"
+  password-reset-url: "udesaxmobile://auth/reset-password"
+
+  # TODO: reemplazar por el proveedor real
+  mail-host: "REEMPLAZAR-smtp-host"
+  mail-port: "587"
+  mail-username: "no-reply@udesa-x.local"
+  mail-smtp-auth: "true"
+  mail-starttls: "true"
+  management-health-mail-enabled: "false"
+
+  # TODO: reemplazar por el path real donde se guardan los archivos de media
+  media-root: "/app/data/media"
+
+  java-tool-options: "-XX:MaxRAMPercentage=75.0"
