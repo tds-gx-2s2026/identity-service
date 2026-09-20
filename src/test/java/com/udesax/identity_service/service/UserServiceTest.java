@@ -27,6 +27,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Instant;
@@ -267,6 +269,40 @@ class UserServiceTest {
                 eq(Void.class));
         assertThat(captor.getValue().getHeaders().getFirst("X-Internal-Api-Key"))
                 .isEqualTo("service-secret");
+    }
+
+    @Test
+    void alPasarDePrivadaAPublica_seAceptanLosFollowsDespuesDelCommit() {
+        // La llamada a social sale DESPUES del commit: el RestTemplate tiene
+        // read timeout, y si se cortara la respuesta estando dentro de la
+        // transaccion el rollback revertiria un cambio de privacidad que social
+        // ya dio por hecho. initSynchronization() simula la transaccion activa
+        // que Spring abre en produccion por el @Transactional del metodo.
+        UUID userId = UUID.randomUUID();
+        User user = user(userId, AccountStatus.ACTIVE);
+        user.setPrivate(true);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        ReflectionTestUtils.setField(userService, "socialServiceBaseUrl", "http://social-service");
+        ReflectionTestUtils.setField(userService, "internalApiKey", "service-secret");
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            userService.updatePrivacy(userId, new UpdatePrivacyRequest(false));
+
+            verify(restTemplate, never()).postForEntity(any(String.class), any(), any());
+            List<TransactionSynchronization> pending =
+                    TransactionSynchronizationManager.getSynchronizations();
+            assertThat(pending).hasSize(1);
+            pending.forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(restTemplate).postForEntity(
+                eq("http://social-service/internal/users/" + userId + "/accept-pending-follows"),
+                any(HttpEntity.class),
+                eq(Void.class));
     }
 
     @Test
