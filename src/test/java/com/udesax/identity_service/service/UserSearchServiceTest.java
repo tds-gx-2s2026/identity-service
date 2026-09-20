@@ -119,6 +119,17 @@ class UserSearchServiceTest {
   }
 
   @Test
+  void rejectsBadCursorBeforeCallingSocial() {
+    // Simetrico al de arriba: query y cursor se validan en el mismo tramo,
+    // antes de la unica llamada a social.blockedIdsFor. Sin este test, un
+    // reorden que solo afecte cursor-vs-social pasaria inadvertido.
+    assertThatThrownBy(() -> service.search(UUID.randomUUID(), "ana", "not-base64!!"))
+        .isInstanceOf(ResponseStatusException.class);
+    verifyNoInteractions(social);
+    verifyNoInteractions(users);
+  }
+
+  @Test
   void propagatesSocialFailureAsUnavailable() {
     UUID viewer = UUID.randomUUID();
     when(social.blockedIdsFor(viewer))
