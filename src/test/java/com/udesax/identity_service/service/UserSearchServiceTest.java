@@ -12,6 +12,7 @@ import com.udesax.identity_service.dto.UserSearchPage;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -93,7 +94,7 @@ class UserSearchServiceTest {
 
     ArgumentCaptor<List<UUID>> captor = ArgumentCaptor.forClass(List.class);
     verify(users).searchActive(any(), any(), any(), any(), captor.capture(), eq(21), eq(0));
-    assertThat(captor.getValue()).contains(blocked);
+    assertThat(captor.getValue()).containsExactly(blocked, SENTINEL);
   }
 
   @Test
@@ -134,7 +135,7 @@ class UserSearchServiceTest {
     UUID viewer = UUID.randomUUID();
     when(social.blockedIdsFor(viewer))
         .thenThrow(
-            new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Social service unavailable"));
+            new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio social no disponible"));
 
     assertThatThrownBy(() -> service.search(viewer, "ana", null))
         .isInstanceOf(ResponseStatusException.class);
@@ -142,11 +143,17 @@ class UserSearchServiceTest {
   }
 
   @Test
-  void returnsFullPageWhenBlocksExist() {
+  void doesNotPostFilterBlockedRowsInJava() {
+    // El bloqueo se excluye dentro del SQL, antes del LIMIT. Este test fija esa
+    // division de trabajo: el repo (mockeado) devuelve 21 filas y una de ellas
+    // lleva el id bloqueado, asi que un filtro posterior en Java devolveria 19
+    // items y una pagina corta. Con el id bloqueado fuera de las filas, como
+    // estaba antes, la version con post-filtro pasaria igual.
     UUID viewer = UUID.randomUUID();
-    when(social.blockedIdsFor(viewer)).thenReturn(List.of(UUID.randomUUID()));
-    when(users.searchActive(any(), any(), any(), any(), any(), eq(21), eq(0)))
-        .thenReturn(IntStream.range(0, 21).mapToObj(i -> user("u" + i)).toList());
+    List<User> rows = new ArrayList<>(IntStream.range(0, 21).mapToObj(i -> user("u" + i)).toList());
+    UUID blocked = rows.get(5).getId();
+    when(social.blockedIdsFor(viewer)).thenReturn(List.of(blocked));
+    when(users.searchActive(any(), any(), any(), any(), any(), eq(21), eq(0))).thenReturn(rows);
 
     UserSearchPage page = service.search(viewer, "u", null);
 

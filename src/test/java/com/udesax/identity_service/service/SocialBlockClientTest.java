@@ -6,6 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.udesax.identity_service.dto.BlockedIdsResponse;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -112,6 +117,45 @@ class SocialBlockClientTest {
                         any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
                 .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(List.of(blocked), true)));
 
-        assertThat(client.blockedIdsFor(viewer)).containsExactly(blocked);
+        // Por encima del tope de social el filtrado es best-effort y el warn es
+        // la unica senal de que eso paso: si no se afirma, el nombre del test
+        // promete algo que no verifica.
+        Logger logger = (Logger) LoggerFactory.getLogger(SocialBlockClient.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThat(client.blockedIdsFor(viewer)).containsExactly(blocked);
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+
+        assertThat(appender.list)
+                .anySatisfy(event -> {
+                    assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                    assertThat(event.getFormattedMessage()).contains("truncado", viewer.toString());
+                });
+    }
+
+    @Test
+    void doesNotWarnWhenTheResponseIsNotTruncated() {
+        UUID viewer = UUID.randomUUID();
+        when(restTemplate.exchange(
+                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+                .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(List.of(), false)));
+
+        Logger logger = (Logger) LoggerFactory.getLogger(SocialBlockClient.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            client.blockedIdsFor(viewer);
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+
+        assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.WARN);
     }
 }
