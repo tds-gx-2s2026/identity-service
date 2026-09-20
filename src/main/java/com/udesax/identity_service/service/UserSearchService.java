@@ -5,6 +5,7 @@ import com.udesax.identity_service.dto.UserSearchResult;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -27,9 +28,19 @@ public class UserSearchService {
     String prefixHandle = "@" + esc + "%";
     String prefixName = esc + "%";
 
+    // Centinela: todavia no hay set real de bloqueos (eso llega en la tarea 4
+    // con SocialBlockClient); un UUID que ningun usuario puede tener evita el
+    // NOT IN () vacio sin excluir a nadie.
     // Fetch PAGE_SIZE + 1 to detect whether a next page exists.
     List<User> rows =
-        users.searchActive(contains, exactHandle, prefixHandle, prefixName, PAGE_SIZE + 1, offset);
+        users.searchActive(
+            contains,
+            exactHandle,
+            prefixHandle,
+            prefixName,
+            List.of(new UUID(0L, 0L)),
+            PAGE_SIZE + 1,
+            offset);
 
     boolean hasMore = rows.size() > PAGE_SIZE;
     List<UserSearchResult> items =

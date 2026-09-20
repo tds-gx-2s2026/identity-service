@@ -24,6 +24,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class UserSearchServiceTest {
+  // Mismo centinela que UserSearchService pasa hoy: sin cliente de bloqueos
+  // todavia (llega en la tarea 4), el service siempre manda esta lista fija.
+  private static final UUID SENTINEL = new UUID(0L, 0L);
+
   @Mock UserRepository users;
   @InjectMocks UserSearchService service;
 
@@ -46,20 +50,21 @@ class UserSearchServiceTest {
 
   @Test
   void mapsRowsAndBuildsPatternsFromNormalizedQuery() {
-    when(users.searchActive(eq("%ana%"), eq("@ana"), eq("@ana%"), eq("ana%"), eq(21), eq(0)))
+    when(users.searchActive(
+            eq("%ana%"), eq("@ana"), eq("@ana%"), eq("ana%"), eq(List.of(SENTINEL)), eq(21), eq(0)))
         .thenReturn(List.of(user("ana"), user("anabel")));
 
     UserSearchPage page = service.search("@Ana", null);
 
     assertThat(page.items()).extracting(r -> r.username()).containsExactly("@ana", "@anabel");
     assertThat(page.nextCursor()).isNull(); // fewer than PAGE_SIZE ⇒ no next page
-    verify(users).searchActive("%ana%", "@ana", "@ana%", "ana%", 21, 0);
+    verify(users).searchActive("%ana%", "@ana", "@ana%", "ana%", List.of(SENTINEL), 21, 0);
   }
 
   @Test
   void emitsNextCursorWhenAFullPageComesBack() {
     List<User> full = IntStream.range(0, 21).mapToObj(i -> user("ana" + i)).toList();
-    when(users.searchActive(any(), any(), any(), any(), eq(21), eq(0))).thenReturn(full);
+    when(users.searchActive(any(), any(), any(), any(), any(), eq(21), eq(0))).thenReturn(full);
 
     UserSearchPage page = service.search("ana", null);
 
