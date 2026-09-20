@@ -374,6 +374,24 @@ Cuando `POST /auth/login` rechaza una cuenta pendiente de verificación responde
 con `code: "EMAIL_NOT_VERIFIED"`. Los clientes deben decidir el flujo de reenvío por
 ese código estable y usar `error` únicamente como texto para mostrar.
 
+`POST /auth/admin/login` es el login del backoffice (`{ identifier, password }`, misma
+forma que `/auth/login`), reservado a cuentas con rol `MODERATOR` o `SUPERADMIN`:
+
+- Credenciales incorrectas devuelven el mismo `401` genérico que el login móvil.
+- Con contraseña correcta pero rol `USER`, devuelve `403` (`"Acceso restringido a
+  administradores"`) sin emitir tokens. Ese rechazo no cuenta como intento fallido,
+  porque las credenciales eran válidas.
+- El lockout de este endpoint es independiente del login móvil: bloquea la cuenta
+  30 minutos tras 3 intentos de contraseña incorrecta (contra 15 minutos tras 5
+  intentos en `/auth/login`), usando contadores propios (`admin_failed_login_attempts`
+  / `admin_locked_until`) para no compartir estado entre ambos flujos de login.
+- El JWT emitido ya incluye el claim `role`, igual que en el login móvil (ver
+  `AccessValidationResponse` de `POST /auth/validate`).
+
+Este endpoint expone el contrato de backend de la historia de administradores; el
+ruteo exclusivo por API Gateway y la restricción de origen quedan a cargo de esa
+capa (ver issue de alineación de Gateway).
+
 Las imágenes se validan por su firma binaria y se transfieren al storage mediante
 streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.

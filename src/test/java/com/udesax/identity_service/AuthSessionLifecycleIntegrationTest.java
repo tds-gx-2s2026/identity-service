@@ -6,6 +6,7 @@ import com.udesax.identity_service.entity.EmailVerificationToken;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountLockedException;
+import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
@@ -294,6 +295,53 @@ class AuthSessionLifecycleIntegrationTest {
 
         userService.changeAccountStatus(secondUser.getId(), AccountStatus.ACTIVE);
         assertInvalid(suspendedSession);
+    }
+
+    @Test
+    void adminLoginModeradorExitosoEmiteTokenConRolAdmin() {
+        user.setRole(Role.MODERATOR);
+        userRepository.saveAndFlush(user);
+
+        TokenPair pair = authService.adminLogin(user.getEmail(), "Password123");
+
+        assertThat(jwtService.parseAccessToken(pair.accessToken()).sub()).isEqualTo(user.getId());
+    }
+
+    @Test
+    void adminLoginUsuarioRegularDevuelve403SinEmitirTokenNiAfectarLoginMovil() {
+        assertThatThrownBy(() -> authService.adminLogin(user.getEmail(), "Password123"))
+                .isInstanceOf(AdminAccessRequiredException.class);
+
+        User persisted = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(persisted.getAdminFailedLoginAttempts()).isZero();
+        assertThat(persisted.getAdminLockedUntil()).isNull();
+        // el rechazo por rol no interfiere con el login móvil normal
+        assertThat(login().accessToken()).isNotBlank();
+    }
+
+    @Test
+    void adminLoginTresIntentosFallidosBloqueaTreintaMinutosSinAfectarLockoutMovil() {
+        user.setRole(Role.MODERATOR);
+        userRepository.saveAndFlush(user);
+        Instant beforeThirdAttempt = Instant.now();
+
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            assertThatThrownBy(() -> authService.adminLogin(user.getEmail(), "Incorrecta123"))
+                    .isInstanceOf(InvalidCredentialsException.class);
+        }
+
+        User locked = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(locked.getAdminFailedLoginAttempts()).isZero();
+        assertThat(locked.getAdminLockedUntil())
+                .isAfter(beforeThirdAttempt.plus(Duration.ofMinutes(29)))
+                .isBefore(beforeThirdAttempt.plus(Duration.ofMinutes(31)));
+        // el lockout administrativo no bloquea el login móvil de la misma cuenta
+        assertThat(locked.getFailedLoginAttempts()).isZero();
+        assertThat(locked.getLockedUntil()).isNull();
+        assertThat(login().accessToken()).isNotBlank();
+
+        assertThatThrownBy(() -> authService.adminLogin(user.getEmail(), "Password123"))
+                .isInstanceOf(AccountLockedException.class);
     }
 
     @Test

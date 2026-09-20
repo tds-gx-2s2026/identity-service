@@ -2,6 +2,7 @@ package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
@@ -40,6 +41,12 @@ public class GlobalExceptionHandler {
         long minutes = Math.max(1, Duration.between(Instant.now(), exception.getLockedUntil()).toMinutes() + 1);
         return ResponseEntity.status(HttpStatus.LOCKED)
                 .body(Map.of("error", "Cuenta bloqueada temporalmente. Reintentá en " + minutes + " minutos."));
+    }
+
+    @ExceptionHandler(AdminAccessRequiredException.class)
+    ResponseEntity<Map<String, String>> handleAdminAccessRequired(AdminAccessRequiredException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", "Acceso restringido a administradores"));
     }
 
     @ExceptionHandler(AccountSuspendedException.class)
