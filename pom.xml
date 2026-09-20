@@ -115,6 +115,13 @@
 				<configuration>
 					<skipTests>${skipUnitTests}</skipTests>
 					<excludedGroups>integration</excludedGroups>
+					<!-- El barrido de reconciliacion de bajas queda apagado en test:
+					     @Scheduled(fixedDelay) dispara al levantar el contexto y todas
+					     las clases comparten la misma base, asi que un contexto podria
+					     tomar un usuario DELETED que dejo otra clase. -->
+					<systemPropertyVariables>
+						<app.deletion.reconcile-enabled>false</app.deletion.reconcile-enabled>
+					</systemPropertyVariables>
 				</configuration>
 			</plugin>
 
@@ -129,6 +136,10 @@
 				<configuration>
 					<skipTests>${skipIntegrationTests}</skipTests>
 					<groups>integration</groups>
+					<!-- Mismo apagado del barrido que en Surefire: ver nota alli. -->
+					<systemPropertyVariables>
+						<app.deletion.reconcile-enabled>false</app.deletion.reconcile-enabled>
+					</systemPropertyVariables>
 					<includes>
 						<include>**/*Test.java</include>
 						<include>**/*Tests.java</include>

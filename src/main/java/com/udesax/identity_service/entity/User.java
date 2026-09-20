@@ -8,6 +8,8 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Entity
 @Table(name = "users")
@@ -94,4 +96,21 @@ public class User {
 
     @Column(name = "is_private", nullable = false)
     private boolean isPrivate = false;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "social_propagated_at")
+    private Instant socialPropagatedAt;
+
+    @Column(name = "post_propagated_at")
+    private Instant postPropagatedAt;
+
+    @PrePersist
+    @PreUpdate
+    private void ensureDeletedAtSetOnStatusChange() {
+        if (this.status == AccountStatus.DELETED && this.deletedAt == null) {
+            this.deletedAt = Instant.now();
+        }
+    }
 }

@@ -206,6 +206,41 @@ como reemplazo. Cada servicio consumidor debe recibir la misma credencial por
 su entorno y no debe versionarla ni exponerla al cliente mobile.
 
 
+### Eliminación de cuenta y propagación
+
+`DELETE /users/me` exige la contraseña actual, marca la cuenta como `DELETED`,
+revoca todas las sesiones y refresh tokens, y registra `deleted_at`. A partir de
+ahí el usuario no puede volver a iniciar sesión ni renovar la sesión.
+
+Como la baja también tiene que reflejarse en el grafo social y en las
+publicaciones, Identity avisa por HTTP a los otros dos servicios:
+
+- `POST {SOCIAL_SERVICE_URL}/internal/users/{id}/deleted`
+- `POST {POST_SERVICE_URL}/internal/users/{id}/deleted`
+
+Ambos avisos van con `X-Internal-Api-Key` y se emiten **después** de que la baja
+commiteó, nunca dentro de su transacción. Si un destino está caído, la baja
+queda firme igual y el usuario recibe una respuesta exitosa: un servicio ajeno
+no puede revertir la eliminación de una cuenta. Cada fallo se registra como
+`WARN` con el usuario y el destino.
+
+Lo que no se pudo entregar lo repara un barrido periódico que reintenta sólo los
+destinos pendientes, apoyándose en `social_propagated_at` y `post_propagated_at`.
+Las dos operaciones remotas son idempotentes, así que reintentar es inofensivo.
+
+Las cuentas que ya estaban en `DELETED` antes de esta migración reciben un
+`deleted_at` de backfill. Ese valor es una **línea de base para la
+reconciliación, no la fecha histórica real de la baja**.
+
+Variables relacionadas:
+
+- `POST_SERVICE_URL`: URL base de post-service (por defecto,
+  `http://localhost:3000`).
+- `DELETION_RECONCILE_INTERVAL_MS`: período del barrido en milisegundos (por
+  defecto, `60000`).
+- `DELETION_RECONCILE_ENABLED`: permite apagar el barrido (por defecto, `true`).
+  Los tests lo desactivan para que el scheduler no interfiera entre contextos.
+
 ### Problemas comunes
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la
