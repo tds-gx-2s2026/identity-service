@@ -423,3 +423,19 @@ inválida), la búsqueda **falla cerrada** con `503`: mostrar un usuario
 bloqueado es peor que no responder. Los timeouts del cliente HTTP compartido
 se configuran con `HTTP_CLIENT_CONNECT_TIMEOUT_MS` y
 `HTTP_CLIENT_READ_TIMEOUT_MS` (por defecto 1000 ms y 2000 ms).
+
+`SOCIAL_SERVICE_URL` indica dónde está social-service (por defecto
+`http://localhost:8001`, y `http://host.docker.internal:8001` cuando la
+aplicación corre en Compose, igual que `MAIL_HOST`). Como la búsqueda falla
+cerrada, apuntar esta variable a un destino inalcanzable hace que todo
+`GET /users/search` responda `503`, sin ninguna señal en el arranque. La
+llamada además viaja con `INTERNAL_API_KEY`, que debe coincidir con el valor
+configurado en social-service.
+
+**Límite conocido:** social corta la respuesta de `blocked-ids` en los 1000
+bloqueos más recientes (ordenados por fecha de creación descendente) y marca
+`truncated`. Por encima de ese tope identity registra un `WARN` y filtra con
+los ids que recibió en vez de fallar la búsqueda, así que un usuario con más
+de 1000 bloqueos **puede ver en los resultados a los que bloqueó primero**: en
+ese tramo el filtrado falla abierto, no cerrado. Subir el tope es cambiar una
+constante en cada servicio.
