@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.TransactionException;
 
 import java.time.Duration;
@@ -79,6 +80,18 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, String>> handlePersistenceUnavailable(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "Servicio de identidad no disponible"));
+    }
+
+    // ResponseStatusException extends RuntimeException: sin este handler mas
+    // especifico, el catch-all de abajo lo capturaba primero y aplanaba
+    // cualquier status (por ejemplo el 503 de fail-closed ante social caido)
+    // a 400, ocultando al cliente que el problema es una dependencia caida y
+    // no un pedido malformado. Spring despacha al handler mas especifico, asi
+    // que este toma precedencia sin importar el orden de declaracion.
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Map<String, String>> handleResponseStatus(ResponseStatusException exception) {
+        return ResponseEntity.status(exception.getStatusCode())
+                .body(Map.of("error", exception.getReason()));
     }
 
     @ExceptionHandler(RuntimeException.class)
