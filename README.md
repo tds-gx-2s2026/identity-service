@@ -409,3 +409,17 @@ compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enla
 se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
 producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
 para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
+
+### Filtrado de bloqueados en búsqueda
+
+`GET /users/search` excluye a los usuarios bloqueados en cualquiera de las dos
+direcciones respecto del viewer. Identity pide el set a social-service
+(`GET /internal/users/{viewerId}/blocked-ids`, autenticado con
+`X-Internal-Api-Key`) y lo aplica dentro del query, antes del `LIMIT`, para que
+las páginas sigan devolviendo 20 resultados.
+
+Si social-service no responde (timeout, conexión rechazada o respuesta
+inválida), la búsqueda **falla cerrada** con `503`: mostrar un usuario
+bloqueado es peor que no responder. Los timeouts del cliente HTTP compartido
+se configuran con `HTTP_CLIENT_CONNECT_TIMEOUT_MS` y
+`HTTP_CLIENT_READ_TIMEOUT_MS` (por defecto 1000 ms y 2000 ms).
