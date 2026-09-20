@@ -85,9 +85,13 @@ class UserSearchControllerTest {
         .thenReturn(new AuthenticatedSession(viewer, Role.USER, UUID.randomUUID()));
     when(userSearchService.search(any(), anyString(), any()))
         .thenThrow(
-            new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Social service unavailable"));
+            new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio social no disponible"));
 
+    // El cuerpo se fija, no solo el status: si el handler pasara de getReason()
+    // a getMessage(), el cliente recibiria '503 SERVICE_UNAVAILABLE "..."' y el
+    // test seguiria verde. Mobile renderiza `error` tal cual.
     mvc.perform(get("/users/search").param("q", "ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isServiceUnavailable());
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.error").value("Servicio social no disponible"));
   }
 }
