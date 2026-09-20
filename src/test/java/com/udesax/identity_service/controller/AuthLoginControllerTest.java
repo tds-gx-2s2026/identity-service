@@ -4,7 +4,9 @@ import com.udesax.identity_service.config.SecurityConfig;
 import com.udesax.identity_service.dto.LoginRequest;
 import com.udesax.identity_service.dto.RefreshRequest;
 import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.repository.UserRepository;
@@ -26,6 +28,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.aMapWithSize;
@@ -115,6 +119,58 @@ class AuthLoginControllerTest {
                 .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"))
                 .andExpect(jsonPath("$.error").value(
                         "Revisá tu casilla de correo para validar tu cuenta."));
+    }
+
+    @Test
+    void adminLogin_exitoso_devuelve200YTokens() throws Exception {
+        when(authService.adminLogin("mod@udesa.edu.ar", "Password123"))
+                .thenReturn(new TokenPair("access-jwt", "refresh-tok"));
+
+        mockMvc.perform(post("/auth/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest("mod@udesa.edu.ar", "Password123"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("access-jwt"))
+                .andExpect(jsonPath("$.refreshToken").value("refresh-tok"));
+    }
+
+    @Test
+    void adminLogin_usuarioRegular_devuelve403() throws Exception {
+        when(authService.adminLogin(anyString(), anyString()))
+                .thenThrow(new AdminAccessRequiredException());
+
+        mockMvc.perform(post("/auth/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest("ana@udesa.edu.ar", "Password123"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Acceso restringido a administradores"));
+    }
+
+    @Test
+    void adminLogin_credencialesInvalidas_devuelve401YMensajeGenerico() throws Exception {
+        when(authService.adminLogin(anyString(), anyString()))
+                .thenThrow(new InvalidCredentialsException());
+
+        mockMvc.perform(post("/auth/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest("mod@udesa.edu.ar", "mala"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Credenciales inválidas"));
+    }
+
+    @Test
+    void adminLogin_bloqueadaPorTresIntentos_devuelve423() throws Exception {
+        when(authService.adminLogin(anyString(), anyString()))
+                .thenThrow(new AccountLockedException(Instant.now().plus(30, ChronoUnit.MINUTES)));
+
+        mockMvc.perform(post("/auth/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest("mod@udesa.edu.ar", "mala"))))
+                .andExpect(status().isLocked());
     }
 
     @Test

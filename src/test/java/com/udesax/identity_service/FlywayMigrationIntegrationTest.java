@@ -123,7 +123,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(5);
+        assertThat(appliedMigrations).isEqualTo(6);
         assertThat(usersTable).isEqualTo(1);
 
         Integer authSessionsTable = jdbc.queryForObject(
@@ -153,5 +153,12 @@ class FlywayMigrationIntegrationTest {
                         + "'failed_password_change_attempts')",
                 Integer.class);
         assertThat(profileColumns).isEqualTo(4);
+
+        Integer adminLockoutColumns = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'users' "
+                        + "AND column_name IN ('admin_failed_login_attempts', 'admin_locked_until')",
+                Integer.class);
+        assertThat(adminLockoutColumns).isEqualTo(2);
     }
 }

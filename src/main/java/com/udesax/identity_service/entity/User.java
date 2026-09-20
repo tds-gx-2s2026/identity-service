@@ -71,6 +71,12 @@ public class User {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    @Column(name = "admin_failed_login_attempts", nullable = false)
+    private int adminFailedLoginAttempts = 0;
+
+    @Column(name = "admin_locked_until")
+    private Instant adminLockedUntil;
+
     @Column(name = "failed_password_change_attempts", nullable = false)
     private int failedPasswordChangeAttempts = 0;
 

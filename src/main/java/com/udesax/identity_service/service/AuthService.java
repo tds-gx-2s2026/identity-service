@@ -3,8 +3,10 @@ package com.udesax.identity_service.service;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.AuthSession;
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
@@ -26,6 +28,9 @@ public class AuthService {
 
     private static final int MAX_ATTEMPTS = 5;
     private static final Duration LOCK_DURATION = Duration.ofMinutes(15);
+
+    private static final int ADMIN_MAX_ATTEMPTS = 3;
+    private static final Duration ADMIN_LOCK_DURATION = Duration.ofMinutes(30);
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -68,6 +73,40 @@ public class AuthService {
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
         userRepository.save(user);
+
+        AuthSession session = authSessionService.create(user);
+        return issueTokens(user, session.getId());
+    }
+
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, AdminAccessRequiredException.class})
+    public TokenPair adminLogin(String identifier, String rawPassword) {
+        User candidate = findByIdentifier(identifier)
+                .orElseThrow(InvalidCredentialsException::new);
+        User user = userRepository.findByIdForUpdate(candidate.getId())
+                .orElseThrow(InvalidCredentialsException::new);
+
+        if (user.getAdminLockedUntil() != null && user.getAdminLockedUntil().isAfter(Instant.now())) {
+            throw new AccountLockedException(user.getAdminLockedUntil());
+        }
+
+        if (!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+            registerFailedAdminAttempt(user);
+            throw new InvalidCredentialsException();
+        }
+
+        // password correcta: ya no es un intento de fuerza bruta, se resetea el contador admin
+        user.setAdminFailedLoginAttempts(0);
+        user.setAdminLockedUntil(null);
+        userRepository.save(user);
+
+        if (user.getRole() == Role.USER) {
+            throw new AdminAccessRequiredException();
+        }
+
+        if (user.getStatus() == AccountStatus.SUSPENDED
+                || user.getStatus() == AccountStatus.DELETED) {
+            throw new AccountSuspendedException();
+        }
 
         AuthSession session = authSessionService.create(user);
         return issueTokens(user, session.getId());
@@ -121,6 +160,15 @@ public class AuthService {
         if (user.getFailedLoginAttempts() >= MAX_ATTEMPTS) {
             user.setLockedUntil(Instant.now().plus(LOCK_DURATION));
             user.setFailedLoginAttempts(0);
+        }
+        userRepository.save(user);
+    }
+
+    private void registerFailedAdminAttempt(User user) {
+        user.setAdminFailedLoginAttempts(user.getAdminFailedLoginAttempts() + 1);
+        if (user.getAdminFailedLoginAttempts() >= ADMIN_MAX_ATTEMPTS) {
+            user.setAdminLockedUntil(Instant.now().plus(ADMIN_LOCK_DURATION));
+            user.setAdminFailedLoginAttempts(0);
         }
         userRepository.save(user);
     }
