@@ -108,7 +108,7 @@ public class User {
 
     @PrePersist
     @PreUpdate
-    private void ensureDeletedAtSetOnStatusChange() {
+    void ensureDeletedAtSetOnStatusChange() {
         if (this.status == AccountStatus.DELETED && this.deletedAt == null) {
             this.deletedAt = Instant.now();
         }
