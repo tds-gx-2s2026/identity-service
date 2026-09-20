@@ -19,6 +19,7 @@ import org.springframework.transaction.TransactionException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -90,8 +91,15 @@ public class GlobalExceptionHandler {
     // que este toma precedencia sin importar el orden de declaracion.
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<Map<String, String>> handleResponseStatus(ResponseStatusException exception) {
+        // getReason() es nullable (el constructor de un solo argumento no lo
+        // pide) y Map.of tira NPE ante un valor nulo, lo que convertiria un
+        // 404 limpio en un 500 nacido dentro del propio handler. Hoy los tres
+        // puntos que tiran ResponseStatusException pasan un reason explicito,
+        // asi que el fallback es defensivo, no camino real.
         return ResponseEntity.status(exception.getStatusCode())
-                .body(Map.of("error", exception.getReason()));
+                .body(Map.of(
+                        "error",
+                        Objects.requireNonNullElse(exception.getReason(), "Error en la solicitud")));
     }
 
     @ExceptionHandler(RuntimeException.class)
