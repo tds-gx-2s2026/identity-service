@@ -86,6 +86,6 @@ public class SocialBlockClient {
 
     private ResponseStatusException unavailable(Exception cause) {
         return new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE, "Social service unavailable", cause);
+                HttpStatus.SERVICE_UNAVAILABLE, "Servicio social no disponible", cause);
     }
 }
