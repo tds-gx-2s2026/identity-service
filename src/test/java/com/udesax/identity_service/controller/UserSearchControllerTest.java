@@ -1,5 +1,6 @@
 package com.udesax.identity_service.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -43,7 +44,7 @@ class UserSearchControllerTest {
   @Test
   void returnsResultsForAuthenticatedCaller() throws Exception {
     authenticated();
-    when(userSearchService.search(eq("ana"), eq(null)))
+    when(userSearchService.search(any(UUID.class), eq("ana"), eq(null)))
         .thenReturn(
             new UserSearchPage(
                 List.of(new UserSearchResult(UUID.randomUUID(), "@ana", "Ana", "/media/x", false)),

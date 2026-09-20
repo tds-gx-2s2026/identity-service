@@ -1,5 +1,6 @@
 package com.udesax.identity_service.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +13,8 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AccessTokenValidationService;
 import com.udesax.identity_service.service.AuthenticatedSession;
+import com.udesax.identity_service.service.SocialBlockClient;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,11 +35,17 @@ class UserSearchHttpTest {
   @Autowired private MockMvc mvc;
   @Autowired private UserRepository users;
   @MockitoBean private AccessTokenValidationService accessTokenValidationService;
+  // Este test ejercita el stack HTTP completo, pero no le compete la
+  // disponibilidad real de social-service (eso lo cubre SocialBlockClientTest
+  // y UserSearchServiceTest); sin este mock, cada corrida intentaria una
+  // llamada de red real y fallaria por timeout/conexion rechazada.
+  @MockitoBean private SocialBlockClient socialBlockClient;
 
   @BeforeEach
   void authenticateAnyBearer() {
     when(accessTokenValidationService.validate(anyString()))
         .thenReturn(new AuthenticatedSession(UUID.randomUUID(), Role.USER, UUID.randomUUID()));
+    when(socialBlockClient.blockedIdsFor(any())).thenReturn(List.of());
   }
 
   @AfterEach

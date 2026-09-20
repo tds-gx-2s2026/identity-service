@@ -17,18 +17,22 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class UserSearchServiceTest {
-  // Mismo centinela que UserSearchService pasa hoy: sin cliente de bloqueos
-  // todavia (llega en la tarea 4), el service siempre manda esta lista fija.
+  // Mismo centinela que UserSearchService: cuando el viewer no bloqueo a nadie
+  // (o cuando social todavia no fue consultado en el test) esta es la lista
+  // que llega a searchActive para que el NOT IN nunca quede vacio.
   private static final UUID SENTINEL = new UUID(0L, 0L);
 
   @Mock UserRepository users;
+  @Mock SocialBlockClient social;
   @InjectMocks UserSearchService service;
 
   private User user(String handle) {
@@ -43,18 +47,20 @@ class UserSearchServiceTest {
 
   @Test
   void rejectsEmptyQueryWithoutHittingRepo() {
-    assertThatThrownBy(() -> service.search("  ", null))
+    assertThatThrownBy(() -> service.search(UUID.randomUUID(), "  ", null))
         .isInstanceOf(ResponseStatusException.class);
     verifyNoInteractions(users);
   }
 
   @Test
   void mapsRowsAndBuildsPatternsFromNormalizedQuery() {
+    UUID viewer = UUID.randomUUID();
+    when(social.blockedIdsFor(viewer)).thenReturn(List.of());
     when(users.searchActive(
             eq("%ana%"), eq("@ana"), eq("@ana%"), eq("ana%"), eq(List.of(SENTINEL)), eq(21), eq(0)))
         .thenReturn(List.of(user("ana"), user("anabel")));
 
-    UserSearchPage page = service.search("@Ana", null);
+    UserSearchPage page = service.search(viewer, "@Ana", null);
 
     assertThat(page.items()).extracting(r -> r.username()).containsExactly("@ana", "@anabel");
     assertThat(page.nextCursor()).isNull(); // fewer than PAGE_SIZE ⇒ no next page
@@ -63,13 +69,77 @@ class UserSearchServiceTest {
 
   @Test
   void emitsNextCursorWhenAFullPageComesBack() {
+    UUID viewer = UUID.randomUUID();
     List<User> full = IntStream.range(0, 21).mapToObj(i -> user("ana" + i)).toList();
+    when(social.blockedIdsFor(viewer)).thenReturn(List.of());
     when(users.searchActive(any(), any(), any(), any(), any(), eq(21), eq(0))).thenReturn(full);
 
-    UserSearchPage page = service.search("ana", null);
+    UserSearchPage page = service.search(viewer, "ana", null);
 
     assertThat(page.items()).hasSize(20); // trimmed to PAGE_SIZE
     assertThat(page.nextCursor()).isNotNull(); // more may exist
     assertThat(SearchCursor.decodeOffset(page.nextCursor())).isEqualTo(20);
+  }
+
+  @Test
+  void excludesViewerBlocksFromTheQuery() {
+    UUID viewer = UUID.randomUUID();
+    UUID blocked = UUID.randomUUID();
+    when(social.blockedIdsFor(viewer)).thenReturn(List.of(blocked));
+    when(users.searchActive(any(), any(), any(), any(), any(), eq(21), eq(0)))
+        .thenReturn(List.of(user("ana")));
+
+    service.search(viewer, "ana", null);
+
+    ArgumentCaptor<List<UUID>> captor = ArgumentCaptor.forClass(List.class);
+    verify(users).searchActive(any(), any(), any(), any(), captor.capture(), eq(21), eq(0));
+    assertThat(captor.getValue()).contains(blocked);
+  }
+
+  @Test
+  void alwaysPassesANonEmptyListSoNotInStaysValid() {
+    UUID viewer = UUID.randomUUID();
+    when(social.blockedIdsFor(viewer)).thenReturn(List.of());
+    when(users.searchActive(any(), any(), any(), any(), any(), eq(21), eq(0)))
+        .thenReturn(List.of());
+
+    service.search(viewer, "ana", null);
+
+    ArgumentCaptor<List<UUID>> captor = ArgumentCaptor.forClass(List.class);
+    verify(users).searchActive(any(), any(), any(), any(), captor.capture(), eq(21), eq(0));
+    assertThat(captor.getValue()).containsExactly(new UUID(0L, 0L));
+  }
+
+  @Test
+  void rejectsBadQueryBeforeCallingSocial() {
+    assertThatThrownBy(() -> service.search(UUID.randomUUID(), "  ", null))
+        .isInstanceOf(ResponseStatusException.class);
+    verifyNoInteractions(social);
+    verifyNoInteractions(users);
+  }
+
+  @Test
+  void propagatesSocialFailureAsUnavailable() {
+    UUID viewer = UUID.randomUUID();
+    when(social.blockedIdsFor(viewer))
+        .thenThrow(
+            new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Social service unavailable"));
+
+    assertThatThrownBy(() -> service.search(viewer, "ana", null))
+        .isInstanceOf(ResponseStatusException.class);
+    verifyNoInteractions(users);
+  }
+
+  @Test
+  void returnsFullPageWhenBlocksExist() {
+    UUID viewer = UUID.randomUUID();
+    when(social.blockedIdsFor(viewer)).thenReturn(List.of(UUID.randomUUID()));
+    when(users.searchActive(any(), any(), any(), any(), any(), eq(21), eq(0)))
+        .thenReturn(IntStream.range(0, 21).mapToObj(i -> user("u" + i)).toList());
+
+    UserSearchPage page = service.search(viewer, "u", null);
+
+    assertThat(page.items()).hasSize(20);
+    assertThat(page.nextCursor()).isNotNull();
   }
 }
