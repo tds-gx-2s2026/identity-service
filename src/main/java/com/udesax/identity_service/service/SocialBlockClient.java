@@ -62,6 +62,12 @@ public class SocialBlockClient {
             throw unavailable(exception);
         }
 
+        // El chequeo de status code es un backstop, no camino real hoy: este
+        // RestTemplate no tiene un ResponseErrorHandler propio, asi que el
+        // DefaultResponseErrorHandler ya tira HttpClientErrorException /
+        // HttpServerErrorException (subclases de RestClientException) ante
+        // cualquier 4xx/5xx antes de que exchange() retorne. Se deja por si
+        // el dia de mañana se instala un error handler distinto.
         if (!response.getStatusCode().is2xxSuccessful()
                 || response.getBody() == null
                 || response.getBody().blockedIds() == null) {

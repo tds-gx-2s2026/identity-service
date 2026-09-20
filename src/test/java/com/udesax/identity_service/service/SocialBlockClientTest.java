@@ -78,11 +78,40 @@ class SocialBlockClientTest {
     @Test
     void failsClosedOnNon2xx() {
         UUID viewer = UUID.randomUUID();
+        // El cuerpo va presente y bien formado a proposito: si no, un 500 con
+        // .build() (equivalente a .body(null)) colaria por la rama de cuerpo
+        // nulo y este test no estaria probando el chequeo de status code.
         when(restTemplate.exchange(
                         any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
-                .thenReturn(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build());
+                .thenReturn(
+                        ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                                .body(new BlockedIdsResponse(List.of(), false)));
 
         assertThatThrownBy(() -> client.blockedIdsFor(viewer))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void failsClosedWhenBlockedIdsIsNull() {
+        UUID viewer = UUID.randomUUID();
+        // Cuerpo no nulo pero con blockedIds nulo: distinto del caso de
+        // cuerpo nulo, cubre la tercera rama del OR por separado.
+        when(restTemplate.exchange(
+                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+                .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(null, false)));
+
+        assertThatThrownBy(() -> client.blockedIdsFor(viewer))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void returnsIdsAndWarnsWhenTruncated() {
+        UUID viewer = UUID.randomUUID();
+        UUID blocked = UUID.randomUUID();
+        when(restTemplate.exchange(
+                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+                .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(List.of(blocked), true)));
+
+        assertThat(client.blockedIdsFor(viewer)).containsExactly(blocked);
     }
 }
