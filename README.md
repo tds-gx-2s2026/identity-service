@@ -436,7 +436,13 @@ capa (ver issue de alineación de Gateway).
 Las imágenes se validan por su firma binaria y se transfieren al storage mediante
 streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
-Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
+
+Las URLs de avatar y portada se emiten bajo el prefijo `MEDIA_PUBLIC_PREFIX` (por
+defecto `/media`): `{prefijo}/{clave}`, y `{prefijo}/default-avatar.svg` cuando no
+existe avatar. Detrás del API Gateway se configura `/api/identity/media`; el Gateway
+quita ese prefijo y el servicio sigue sirviendo los archivos en `/media/...`. El
+valor debe empezar con `/` o con `http(s)://`; si no, el servicio no arranca. El
+contrato completo está en `docs/specs/191-url-publica-de-media.md` de `udesa-x`.
 
 Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
 `X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,
