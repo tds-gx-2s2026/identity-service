@@ -28,3 +28,6 @@ data:
   media-root: "/app/data/media"
 
   java-tool-options: "-XX:MaxRAMPercentage=75.0"
+  social-service-url: "http://social-service:8000"
+  post-service-url: "http://post-service:3000"
+  media-public-prefix: "/api/identity/media"

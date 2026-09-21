@@ -1,6 +1,7 @@
 package com.udesax.identity_service.repository;
 
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.entity.AccountStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -64,4 +65,16 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("prefixName") String prefixName,
             @Param("limit") int limit,
             @Param("offset") int offset);
+
+    /**
+     * Find users with incomplete deletion propagation.
+     * Selects users with status = DELETED and at least one destination (social or post) not yet propagated.
+     * Used by the reconciliation sweep to identify and retry failed propagations.
+     */
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.status = :status
+              AND (u.socialPropagatedAt IS NULL OR u.postPropagatedAt IS NULL)
+            """)
+    List<User> findByStatusAndPropagationIncomplete(@Param("status") AccountStatus status);
 }

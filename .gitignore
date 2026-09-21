@@ -41,3 +41,5 @@ docs/superpowers/
 # Secret de Kubernetes renderizado por el pipeline desde
 # k8s/secret.template.yaml. Tiene credenciales reales: NUNCA se commitea.
 k8s/secret.yaml
+# Config local de herramientas de agente (paths específicos de la máquina)
+.claude/

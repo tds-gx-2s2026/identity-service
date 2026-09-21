@@ -79,6 +79,12 @@ public class AuthController {
         return toResponse(pair);
     }
 
+    @PostMapping("/admin/login")
+    public TokenResponse adminLogin(@Valid @RequestBody LoginRequest request) {
+        TokenPair pair = authService.adminLogin(request.identifier(), request.password());
+        return toResponse(pair);
+    }
+
     @PostMapping("/refresh")
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
         TokenPair pair = authService.refresh(request.refreshToken());

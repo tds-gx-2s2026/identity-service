@@ -28,6 +28,26 @@ spec:
             - containerPort: 8080
               name: http
           env:
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: internal-api-key
+            - name: SOCIAL_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: social-service-url
+            - name: POST_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: post-service-url
+            - name: MEDIA_PUBLIC_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: media-public-prefix
             - name: DB_HOST
               valueFrom:
                 configMapKeyRef:

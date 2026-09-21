@@ -206,6 +206,47 @@ como reemplazo. Cada servicio consumidor debe recibir la misma credencial por
 su entorno y no debe versionarla ni exponerla al cliente mobile.
 
 
+### Eliminación de cuenta y propagación
+
+`DELETE /users/me` exige la contraseña actual, marca la cuenta como `DELETED`,
+revoca todas las sesiones y refresh tokens, y registra `deleted_at`. A partir de
+ahí el usuario no puede volver a iniciar sesión ni renovar la sesión.
+
+Como la baja también tiene que reflejarse en el grafo social y en las
+publicaciones, Identity avisa por HTTP a los otros dos servicios:
+
+- `POST {SOCIAL_SERVICE_URL}/internal/users/{id}/deleted`
+- `POST {POST_SERVICE_URL}/internal/users/{id}/deleted`
+
+Ambos avisos van con `X-Internal-Api-Key` y se emiten **después** de que la baja
+commiteó, nunca dentro de su transacción. Si un destino está caído, la baja
+queda firme igual y el usuario recibe una respuesta exitosa: un servicio ajeno
+no puede revertir la eliminación de una cuenta. Cada fallo se registra como
+`WARN` con el usuario y el destino. El cliente HTTP aplica timeouts de conexión
+y lectura para que un destino que acepta la conexión pero no responde tampoco
+bloquee indefinidamente la baja ni el barrido.
+
+Lo que no se pudo entregar lo repara un barrido periódico que reintenta sólo los
+destinos pendientes, apoyándose en `social_propagated_at` y `post_propagated_at`.
+Las dos operaciones remotas son idempotentes, así que reintentar es inofensivo.
+
+Las cuentas que ya estaban en `DELETED` antes de esta migración reciben un
+`deleted_at` de backfill. Ese valor es una **línea de base para la
+reconciliación, no la fecha histórica real de la baja**.
+
+Variables relacionadas:
+
+- `POST_SERVICE_URL`: URL base de post-service (por defecto,
+  `http://localhost:3000`).
+- `HTTP_CLIENT_CONNECT_TIMEOUT_MS`: máximo para establecer cada conexión HTTP
+  saliente (por defecto, `1000`).
+- `HTTP_CLIENT_READ_TIMEOUT_MS`: máximo de espera de la respuesta de cada
+  servicio (por defecto, `2000`).
+- `DELETION_RECONCILE_INTERVAL_MS`: período del barrido en milisegundos (por
+  defecto, `60000`).
+- `DELETION_RECONCILE_ENABLED`: permite apagar el barrido (por defecto, `true`).
+  Los tests lo desactivan para que el scheduler no interfiera entre contextos.
+
 ### Problemas comunes
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la
@@ -374,10 +415,34 @@ Cuando `POST /auth/login` rechaza una cuenta pendiente de verificación responde
 con `code: "EMAIL_NOT_VERIFIED"`. Los clientes deben decidir el flujo de reenvío por
 ese código estable y usar `error` únicamente como texto para mostrar.
 
+`POST /auth/admin/login` es el login del backoffice (`{ identifier, password }`, misma
+forma que `/auth/login`), reservado a cuentas con rol `MODERATOR` o `SUPERADMIN`:
+
+- Credenciales incorrectas devuelven el mismo `401` genérico que el login móvil.
+- Con contraseña correcta pero rol `USER`, devuelve `403` (`"Acceso restringido a
+  administradores"`) sin emitir tokens. Ese rechazo no cuenta como intento fallido,
+  porque las credenciales eran válidas.
+- El lockout de este endpoint es independiente del login móvil: bloquea la cuenta
+  30 minutos tras 3 intentos de contraseña incorrecta (contra 15 minutos tras 5
+  intentos en `/auth/login`), usando contadores propios (`admin_failed_login_attempts`
+  / `admin_locked_until`) para no compartir estado entre ambos flujos de login.
+- El JWT emitido ya incluye el claim `role`, igual que en el login móvil (ver
+  `AccessValidationResponse` de `POST /auth/validate`).
+
+Este endpoint expone el contrato de backend de la historia de administradores; el
+ruteo exclusivo por API Gateway y la restricción de origen quedan a cargo de esa
+capa (ver issue de alineación de Gateway).
+
 Las imágenes se validan por su firma binaria y se transfieren al storage mediante
 streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
-Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
+
+Las URLs de avatar y portada se emiten bajo el prefijo `MEDIA_PUBLIC_PREFIX` (por
+defecto `/media`): `{prefijo}/{clave}`, y `{prefijo}/default-avatar.svg` cuando no
+existe avatar. Detrás del API Gateway se configura `/api/identity/media`; el Gateway
+quita ese prefijo y el servicio sigue sirviendo los archivos en `/media/...`. El
+valor debe empezar con `/` o con `http(s)://`; si no, el servicio no arranca. El
+contrato completo está en `docs/specs/191-url-publica-de-media.md` de `udesa-x`.
 
 Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
 `X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,

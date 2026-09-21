@@ -66,6 +66,44 @@ class FlywayMigrationIntegrationTest {
     }
 
     @Test
+    void v7BackfillsDeletedAtForPreexistingDeletedUsers() {
+        UUID deletedUserId = UUID.randomUUID();
+        try (ConfigurableApplicationContext preV7 = startApplicationAtVersionSix()) {
+            JdbcTemplate jdbc = preV7.getBean(JdbcTemplate.class);
+            // Insert a user with status DELETED (pre-V7)
+            jdbc.update("INSERT INTO users (id, email, password_hash, username, username_normalized, status) "
+                            + "VALUES (?, ?, ?, ?, ?, ?)",
+                    deletedUserId, "deleted@udesa.edu.ar", "hash", "@deleted", "@deleted", "DELETED");
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM users WHERE id = ? AND status = 'DELETED'",
+                    new Object[]{deletedUserId},
+                    Integer.class)).isEqualTo(1);
+        }
+
+        // Upgrade to current version
+        try (ConfigurableApplicationContext upgraded = startApplication()) {
+            JdbcTemplate jdbc = upgraded.getBean(JdbcTemplate.class);
+            // Verify the deleted_at column exists and was backfilled
+            Integer backfilledCount = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM users WHERE id = ? AND status = 'DELETED' AND deleted_at IS NOT NULL",
+                    new Object[]{deletedUserId},
+                    Integer.class);
+            assertThat(backfilledCount).isEqualTo(1);
+            // Verify propagation columns are still NULL (not backfilled)
+            Integer socialNull = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM users WHERE id = ? AND social_propagated_at IS NULL",
+                    new Object[]{deletedUserId},
+                    Integer.class);
+            Integer postNull = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM users WHERE id = ? AND post_propagated_at IS NULL",
+                    new Object[]{deletedUserId},
+                    Integer.class);
+            assertThat(socialNull).isEqualTo(1);
+            assertThat(postNull).isEqualTo(1);
+        }
+    }
+
+    @Test
     void upgradeDesdeV3InvalidaRefreshLegacyYExigeSessionId() {
         UUID userId = UUID.randomUUID();
         try (ConfigurableApplicationContext versionThree = startApplicationAtVersionThree()) {
@@ -97,7 +135,8 @@ class FlywayMigrationIntegrationTest {
                         "--spring.datasource.username=" + dbUsername(),
                         "--spring.datasource.password=" + dbPassword(),
                         "--spring.jpa.hibernate.ddl-auto=validate",
-                        "--spring.flyway.enabled=true");
+                        "--spring.flyway.enabled=true",
+                        "--app.deletion.reconcile-enabled=false");
     }
 
     private ConfigurableApplicationContext startApplicationAtVersionThree() {
@@ -109,7 +148,21 @@ class FlywayMigrationIntegrationTest {
                         "--spring.datasource.password=" + dbPassword(),
                         "--spring.jpa.hibernate.ddl-auto=none",
                         "--spring.flyway.enabled=true",
-                        "--spring.flyway.target=3");
+                        "--spring.flyway.target=3",
+                        "--app.deletion.reconcile-enabled=false");
+    }
+
+    private ConfigurableApplicationContext startApplicationAtVersionSix() {
+        return new SpringApplicationBuilder(IdentityServiceApplication.class)
+                .web(WebApplicationType.NONE)
+                .run(
+                        "--spring.datasource.url=" + jdbcUrl(),
+                        "--spring.datasource.username=" + dbUsername(),
+                        "--spring.datasource.password=" + dbPassword(),
+                        "--spring.jpa.hibernate.ddl-auto=none",
+                        "--spring.flyway.enabled=true",
+                        "--spring.flyway.target=6",
+                        "--app.deletion.reconcile-enabled=false");
     }
 
     private void assertMigrationState(ConfigurableApplicationContext context) {
@@ -123,7 +176,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(5);
+        assertThat(appliedMigrations).isEqualTo(7);
         assertThat(usersTable).isEqualTo(1);
 
         Integer authSessionsTable = jdbc.queryForObject(
@@ -153,5 +206,25 @@ class FlywayMigrationIntegrationTest {
                         + "'failed_password_change_attempts')",
                 Integer.class);
         assertThat(profileColumns).isEqualTo(4);
+
+        Integer adminLockoutColumns = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'users' "
+                        + "AND column_name IN ('admin_failed_login_attempts', 'admin_locked_until')",
+                Integer.class);
+        assertThat(adminLockoutColumns).isEqualTo(2);
+
+        Integer deletionPropagationColumns = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'users' "
+                        + "AND column_name IN ('deleted_at', 'social_propagated_at', 'post_propagated_at')",
+                Integer.class);
+        assertThat(deletionPropagationColumns).isEqualTo(3);
+
+        Integer deletionReconcileIndex = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'public' "
+                        + "AND indexname = 'idx_users_deletion_reconcile'",
+                Integer.class);
+        assertThat(deletionReconcileIndex).isEqualTo(1);
     }
 }

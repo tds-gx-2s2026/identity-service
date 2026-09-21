@@ -6,6 +6,7 @@ import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
@@ -182,6 +183,155 @@ class AuthServiceTest {
         when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
 
         TokenPair pair = authService.login("@ana", "Password123");
+
+        assertThat(pair.accessToken()).isEqualTo("access-jwt");
+    }
+
+    private User activeVerifiedModerator() {
+        User user = activeVerifiedUser();
+        user.setRole(Role.MODERATOR);
+        return user;
+    }
+
+    @Test
+    void adminLogin_usuarioInexistente_lanzaCredencialesInvalidas() {
+        when(userRepository.findByEmail("mod@udesa.edu.ar")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("mod@udesa.edu.ar")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.adminLogin("mod@udesa.edu.ar", "Password123"))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void adminLogin_passwordIncorrecta_lanzaGenericoEIncrementaContadorAdmin() {
+        User user = activeVerifiedModerator();
+        arrangeEmail(user);
+        when(passwordEncoder.matches("mala", "hash-guardado")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "mala"))
+                .isInstanceOf(InvalidCredentialsException.class);
+
+        assertThat(user.getAdminFailedLoginAttempts()).isEqualTo(1);
+        assertThat(user.getFailedLoginAttempts()).isZero(); // no toca el contador del login móvil
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void adminLogin_tercerFallo_bloqueaDeInmediatoConAccountLocked() {
+        // CA.3 exige que el formulario se bloquee EN el 3er fallo, no en el
+        // siguiente intento: por eso ese mismo request debe fallar con
+        // AccountLockedException (423), no con el 401 genérico de siempre.
+        User user = activeVerifiedModerator();
+        user.setAdminFailedLoginAttempts(2); // el próximo fallo es el 3º
+        arrangeEmail(user);
+        when(passwordEncoder.matches("mala", "hash-guardado")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "mala"))
+                .isInstanceOf(AccountLockedException.class)
+                .extracting("lockedUntil")
+                .isEqualTo(user.getAdminLockedUntil());
+
+        assertThat(user.getAdminLockedUntil()).isNotNull();
+        assertThat(user.getAdminLockedUntil()).isAfter(Instant.now().plus(29, ChronoUnit.MINUTES));
+        assertThat(user.getAdminFailedLoginAttempts()).isZero();
+    }
+
+    @Test
+    void adminLogin_cuentaBloqueadaPorAdmin_lanzaAccountLocked_sinChequearPassword() {
+        User user = activeVerifiedModerator();
+        user.setAdminLockedUntil(Instant.now().plus(10, ChronoUnit.MINUTES));
+        arrangeEmail(user);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Password123"))
+                .isInstanceOf(AccountLockedException.class);
+
+        verify(passwordEncoder, never()).matches(anyString(), anyString());
+    }
+
+    @Test
+    void adminLogin_bloqueoDeLoginMovilNoAfectaAdminLogin() {
+        User user = activeVerifiedModerator();
+        user.setLockedUntil(Instant.now().plus(10, ChronoUnit.MINUTES)); // bloqueo del login móvil, no del admin
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+        UUID sessionId = UUID.randomUUID();
+        when(authSessionService.create(user)).thenReturn(session(user, sessionId));
+        when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
+        when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
+
+        TokenPair pair = authService.adminLogin("ana@udesa.edu.ar", "Password123");
+
+        assertThat(pair.accessToken()).isEqualTo("access-jwt");
+    }
+
+    @Test
+    void adminLogin_usuarioRegular_lanza403YNoIncrementaContadorAdmin() {
+        User user = activeVerifiedUser(); // rol USER
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Password123"))
+                .isInstanceOf(AdminAccessRequiredException.class);
+
+        assertThat(user.getAdminFailedLoginAttempts()).isZero();
+        assertThat(user.getAdminLockedUntil()).isNull();
+    }
+
+    @Test
+    void adminLogin_passwordCorrectaConRolInvalido_reseteaContadorAdmin() {
+        User user = activeVerifiedUser(); // rol USER
+        user.setAdminFailedLoginAttempts(2);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Password123"))
+                .isInstanceOf(AdminAccessRequiredException.class);
+
+        assertThat(user.getAdminFailedLoginAttempts()).isZero();
+    }
+
+    @Test
+    void adminLogin_cuentaSuspendida_lanzaAccountSuspended() {
+        User user = activeVerifiedModerator();
+        user.setStatus(AccountStatus.SUSPENDED);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Password123"))
+                .isInstanceOf(AccountSuspendedException.class);
+    }
+
+    @Test
+    void adminLogin_moderador_exitoso_devuelveParDeTokensYReseteaContadorAdmin() {
+        User user = activeVerifiedModerator();
+        user.setAdminFailedLoginAttempts(1);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+        UUID sessionId = UUID.randomUUID();
+        when(authSessionService.create(user)).thenReturn(session(user, sessionId));
+        when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
+        when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
+
+        TokenPair pair = authService.adminLogin("ana@udesa.edu.ar", "Password123");
+
+        assertThat(pair.accessToken()).isEqualTo("access-jwt");
+        assertThat(pair.refreshToken()).isEqualTo("refresh-tok");
+        assertThat(user.getAdminFailedLoginAttempts()).isZero();
+        assertThat(user.getAdminLockedUntil()).isNull();
+    }
+
+    @Test
+    void adminLogin_superadmin_exitoso() {
+        User user = activeVerifiedModerator();
+        user.setRole(Role.SUPERADMIN);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+        UUID sessionId = UUID.randomUUID();
+        when(authSessionService.create(user)).thenReturn(session(user, sessionId));
+        when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
+        when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
+
+        TokenPair pair = authService.adminLogin("ana@udesa.edu.ar", "Password123");
 
         assertThat(pair.accessToken()).isEqualTo("access-jwt");
     }
