@@ -1,8 +1,9 @@
 package com.udesax.identity_service.config;
 
 import com.udesax.identity_service.dto.MediaUrls;
-import org.junit.jupiter.api.AfterEach;
+import com.udesax.identity_service.support.PrefijoDeMediaPorDefecto;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.ComponentScan;
@@ -11,6 +12,7 @@ import org.springframework.context.annotation.FilterType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@ExtendWith(PrefijoDeMediaPorDefecto.class)
 class MediaUrlsConfigTest {
 
     private final ApplicationContextRunner contextRunner =
@@ -29,11 +31,6 @@ class MediaUrlsConfigTest {
     @ComponentScan(basePackageClasses = MediaUrlsConfig.class, excludeFilters = @ComponentScan.Filter(
             type = FilterType.REGEX, pattern = ".*\\.config\\.(?!MediaUrlsConfig$).*"))
     static class EscaneoDeMediaUrlsConfig {
-    }
-
-    @AfterEach
-    void restaurarPrefijoPorDefecto() {
-        MediaUrls.configure(MediaUrls.DEFAULT_PUBLIC_PREFIX);
     }
 
     @Test

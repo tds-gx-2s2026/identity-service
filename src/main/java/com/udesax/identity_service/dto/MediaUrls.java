@@ -35,15 +35,27 @@ public final class MediaUrls {
         return key == null ? null : publicPrefix + "/" + key;
     }
 
-    // Se valida el prefijo ya normalizado: "/" o "http://" quedarían vacíos o sin host.
+    /**
+     * Se valida el prefijo ya normalizado (sin espacios alrededor ni barras finales):
+     * "/" y "http://" quedan vacíos o sin host, y "https:///x" no nombra ningún host.
+     */
     private static String validPrefix(String prefix) {
-        String normalized = prefix == null ? "" : prefix.replaceAll("/+$", "");
-        boolean rootRelative = normalized.startsWith("/") && !normalized.startsWith("//");
-        boolean absolute = normalized.startsWith("http://") || normalized.startsWith("https://");
-        if (!rootRelative && !absolute) {
+        String normalized = prefix == null ? "" : prefix.strip().replaceAll("/+$", "");
+        if (!rootRelative(normalized) && !absoluteWithHost(normalized)) {
             throw new IllegalArgumentException(
                     "MEDIA_PUBLIC_PREFIX debe empezar con '/' o con 'http(s)://', recibido: '" + prefix + "'");
         }
         return normalized;
+    }
+
+    private static boolean rootRelative(String normalized) {
+        return normalized.startsWith("/") && !normalized.startsWith("//");
+    }
+
+    private static boolean absoluteWithHost(String normalized) {
+        int host = normalized.startsWith("http://") ? "http://".length()
+                : normalized.startsWith("https://") ? "https://".length()
+                : -1;
+        return host > 0 && host < normalized.length() && normalized.charAt(host) != '/';
     }
 }

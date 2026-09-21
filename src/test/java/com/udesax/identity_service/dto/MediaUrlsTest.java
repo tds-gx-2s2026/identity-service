@@ -1,8 +1,9 @@
 package com.udesax.identity_service.dto;
 
 import com.udesax.identity_service.entity.User;
-import org.junit.jupiter.api.AfterEach;
+import com.udesax.identity_service.support.PrefijoDeMediaPorDefecto;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -16,12 +17,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Contrato de URLs públicas de media (spec #191): identity emite sus URLs bajo un
  * prefijo configurable, con default igual al comportamiento previo.
  */
+@ExtendWith(PrefijoDeMediaPorDefecto.class)
 class MediaUrlsTest {
-
-    @AfterEach
-    void restaurarPrefijoPorDefecto() {
-        MediaUrls.configure(MediaUrls.DEFAULT_PUBLIC_PREFIX);
-    }
 
     @Test
     void sinConfiguracionEmiteLasUrlsActuales() {
@@ -83,6 +80,14 @@ class MediaUrlsTest {
     }
 
     @Test
+    void recortaLosEspaciosAlrededorDelPrefijo() {
+        MediaUrls.configure("  /api/identity/media  ");
+
+        assertThat(MediaUrls.media("k.png")).isEqualTo("/api/identity/media/k.png");
+        assertThat(MediaUrls.defaultAvatar()).isEqualTo("/api/identity/media/default-avatar.svg");
+    }
+
+    @Test
     void admiteUnPrefijoAbsolutoParaStorageExterno() {
         MediaUrls.configure("https://media.example.com/identity");
 
@@ -92,7 +97,7 @@ class MediaUrlsTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "api/identity/media", "ftp://media.example.com", "//api/identity/media",
-            "/", "///", "http://", "https://"})
+            "/", "///", "http://", "https://", "http:///identity", "https:///identity", "  ///  "})
     void rechazaPrefijosInvalidosNombrandoLaVariable(String prefijo) {
         assertThatThrownBy(() -> MediaUrls.configure(prefijo))
                 .isInstanceOf(IllegalArgumentException.class)
