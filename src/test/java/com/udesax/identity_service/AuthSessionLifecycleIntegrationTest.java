@@ -325,10 +325,13 @@ class AuthSessionLifecycleIntegrationTest {
         userRepository.saveAndFlush(user);
         Instant beforeThirdAttempt = Instant.now();
 
-        for (int attempt = 1; attempt <= 3; attempt++) {
+        for (int attempt = 1; attempt <= 2; attempt++) {
             assertThatThrownBy(() -> authService.adminLogin(user.getEmail(), "Incorrecta123"))
                     .isInstanceOf(InvalidCredentialsException.class);
         }
+        // CA.3: el 3er fallo bloquea EN ESE MISMO request (423), no en el próximo
+        assertThatThrownBy(() -> authService.adminLogin(user.getEmail(), "Incorrecta123"))
+                .isInstanceOf(AccountLockedException.class);
 
         User locked = userRepository.findById(user.getId()).orElseThrow();
         assertThat(locked.getAdminFailedLoginAttempts()).isZero();
