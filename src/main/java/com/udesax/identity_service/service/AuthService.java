@@ -78,7 +78,8 @@ public class AuthService {
         return issueTokens(user, session.getId());
     }
 
-    @Transactional(noRollbackFor = {InvalidCredentialsException.class, AdminAccessRequiredException.class})
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, AdminAccessRequiredException.class,
+            AccountLockedException.class})
     public TokenPair adminLogin(String identifier, String rawPassword) {
         User candidate = findByIdentifier(identifier)
                 .orElseThrow(InvalidCredentialsException::new);
@@ -90,7 +91,12 @@ public class AuthService {
         }
 
         if (!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
-            registerFailedAdminAttempt(user);
+            // CA.3 exige que el formulario se bloquee EN el 3er fallo: si este
+            // intento acaba de gatillar el lockout, se responde 423 de una,
+            // no el 401 genérico (que recién avisaría en el siguiente intento).
+            if (registerFailedAdminAttempt(user)) {
+                throw new AccountLockedException(user.getAdminLockedUntil());
+            }
             throw new InvalidCredentialsException();
         }
 
@@ -164,13 +170,16 @@ public class AuthService {
         userRepository.save(user);
     }
 
-    private void registerFailedAdminAttempt(User user) {
+    /** @return true si este intento acaba de gatillar el bloqueo de la cuenta. */
+    private boolean registerFailedAdminAttempt(User user) {
         user.setAdminFailedLoginAttempts(user.getAdminFailedLoginAttempts() + 1);
-        if (user.getAdminFailedLoginAttempts() >= ADMIN_MAX_ATTEMPTS) {
+        boolean justLocked = user.getAdminFailedLoginAttempts() >= ADMIN_MAX_ATTEMPTS;
+        if (justLocked) {
             user.setAdminLockedUntil(Instant.now().plus(ADMIN_LOCK_DURATION));
             user.setAdminFailedLoginAttempts(0);
         }
         userRepository.save(user);
+        return justLocked;
     }
 
     private TokenPair issueTokens(User user, UUID sessionId) {
