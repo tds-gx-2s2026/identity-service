@@ -450,3 +450,9 @@ compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enla
 se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
 producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
 para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
+
+## Consulta privada de estado (#192/#202)
+
+`POST /internal/auth/session-state` recibe `{sub, sid}` (UUIDs obligatorios) con `X-Internal-Api-Key`. Gateway debe haber verificado previamente el JWT. Responde 200 `{active:true,sub,sid,role}` con rol actual o 200 `{active:false}` si usuario/sesión no son válidos. Comprueba estado activo, pertenencia y revocación, sin caché, con `Cache-Control: no-store`. Key inválida: 401; payload inválido: 400; persistencia indisponible: 503. Gateway convierte los errores de servicio a 503, sin confundirlos con logout.
+
+Fran aprobó HMAC compartido el 21/09/2026: sólo Gateway recibe JWT_SECRET además de Identity; mantiene tokens actuales. Identity conserva emisión, refresh y revocación. Otros servicios siguen usando `/auth/validate`. Desplegar este endpoint antes de Gateway. Sin migraciones de datos.

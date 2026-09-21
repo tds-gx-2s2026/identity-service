@@ -74,6 +74,7 @@ class AuthSessionLifecycleIntegrationTest {
     @DynamicPropertySource
     static void jwtSecret(DynamicPropertyRegistry registry) {
         registry.add("jwt.secret", () -> JWT_SECRET);
+        registry.add("internal.api-key", () -> "gateway-integration-key");
     }
 
     @Autowired AuthService authService;
@@ -112,6 +113,26 @@ class AuthSessionLifecycleIntegrationTest {
     @AfterEach
     void tearDown() {
         clearDatabase();
+    }
+
+    @Test
+    void gatewayStateReflectsRoleLogoutAndSessionOwnership() throws Exception {
+        TokenPair pair = login();
+        var identity = jwtService.parseAccessToken(pair.accessToken());
+        String body = "{\"sub\":\"" + user.getId() + "\",\"sid\":\"" + identity.sid() + "\"}";
+        user.setRole(Role.MODERATOR); userRepository.saveAndFlush(user);
+        mockMvc.perform(post("/internal/auth/session-state").header("X-Internal-Api-Key", "gateway-integration-key")
+            .contentType("application/json").content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("MODERATOR"));
+        authService.logout(pair.accessToken());
+        mockMvc.perform(post("/internal/auth/session-state").header("X-Internal-Api-Key", "gateway-integration-key")
+            .contentType("application/json").content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        TokenPair other = login();
+        String wrongOwner = "{\"sub\":\"" + UUID.randomUUID() + "\",\"sid\":\"" + jwtService.parseAccessToken(other.accessToken()).sid() + "\"}";
+        mockMvc.perform(post("/internal/auth/session-state").header("X-Internal-Api-Key", "gateway-integration-key")
+            .contentType("application/json").content(wrongOwner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
     }
 
     @Test
