@@ -20,6 +20,11 @@ public class AccessTokenValidationService {
     @Transactional(readOnly = true)
     public AuthenticatedSession validate(String rawAccessToken) {
         AccessTokenIdentity identity = parseIdentity(rawAccessToken);
+        return validateState(identity);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthenticatedSession validateState(AccessTokenIdentity identity) {
         User user = requireActiveUser(identity, false);
         authSessionService.requireActive(identity.sid(), identity.sub());
         return new AuthenticatedSession(user.getId(), user.getRole(), identity.sid());
