@@ -217,14 +217,19 @@ class AuthServiceTest {
     }
 
     @Test
-    void adminLogin_tercerFallo_bloqueaPorTreintaMinutos() {
+    void adminLogin_tercerFallo_bloqueaDeInmediatoConAccountLocked() {
+        // CA.3 exige que el formulario se bloquee EN el 3er fallo, no en el
+        // siguiente intento: por eso ese mismo request debe fallar con
+        // AccountLockedException (423), no con el 401 genérico de siempre.
         User user = activeVerifiedModerator();
         user.setAdminFailedLoginAttempts(2); // el próximo fallo es el 3º
         arrangeEmail(user);
         when(passwordEncoder.matches("mala", "hash-guardado")).thenReturn(false);
 
         assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "mala"))
-                .isInstanceOf(InvalidCredentialsException.class);
+                .isInstanceOf(AccountLockedException.class)
+                .extracting("lockedUntil")
+                .isEqualTo(user.getAdminLockedUntil());
 
         assertThat(user.getAdminLockedUntil()).isNotNull();
         assertThat(user.getAdminLockedUntil()).isAfter(Instant.now().plus(29, ChronoUnit.MINUTES));

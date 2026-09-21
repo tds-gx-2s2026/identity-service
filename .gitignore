@@ -37,3 +37,6 @@ docs/superpowers/
 
 # Local environment secrets (keep .env.sample tracked as the template)
 .env
+
+# Config local de herramientas de agente (paths específicos de la máquina)
+.claude/
