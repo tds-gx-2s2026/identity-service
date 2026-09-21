@@ -47,6 +47,7 @@ services:
       MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
       MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
       MEDIA_ROOT: /app/data/media
+      MEDIA_PUBLIC_PREFIX: ${MEDIA_PUBLIC_PREFIX:-/media}
       MANAGEMENT_HEALTH_MAIL_ENABLED: ${MAIL_HEALTH_ENABLED:-false}
     ports:
       - "${APP_PORT:-8080}:8080"
