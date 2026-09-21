@@ -1,13 +1,16 @@
 package com.udesax.identity_service.dto;
 
 import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.support.PrefijoDeMediaPorDefecto;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.UUID;
 import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@ExtendWith(PrefijoDeMediaPorDefecto.class)
 class FeedProfileResponseTest {
 
     @Test
