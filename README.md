@@ -222,7 +222,9 @@ Ambos avisos van con `X-Internal-Api-Key` y se emiten **después** de que la baj
 commiteó, nunca dentro de su transacción. Si un destino está caído, la baja
 queda firme igual y el usuario recibe una respuesta exitosa: un servicio ajeno
 no puede revertir la eliminación de una cuenta. Cada fallo se registra como
-`WARN` con el usuario y el destino.
+`WARN` con el usuario y el destino. El cliente HTTP aplica timeouts de conexión
+y lectura para que un destino que acepta la conexión pero no responde tampoco
+bloquee indefinidamente la baja ni el barrido.
 
 Lo que no se pudo entregar lo repara un barrido periódico que reintenta sólo los
 destinos pendientes, apoyándose en `social_propagated_at` y `post_propagated_at`.
@@ -236,6 +238,10 @@ Variables relacionadas:
 
 - `POST_SERVICE_URL`: URL base de post-service (por defecto,
   `http://localhost:3000`).
+- `HTTP_CLIENT_CONNECT_TIMEOUT_MS`: máximo para establecer cada conexión HTTP
+  saliente (por defecto, `1000`).
+- `HTTP_CLIENT_READ_TIMEOUT_MS`: máximo de espera de la respuesta de cada
+  servicio (por defecto, `2000`).
 - `DELETION_RECONCILE_INTERVAL_MS`: período del barrido en milisegundos (por
   defecto, `60000`).
 - `DELETION_RECONCILE_ENABLED`: permite apagar el barrido (por defecto, `true`).
