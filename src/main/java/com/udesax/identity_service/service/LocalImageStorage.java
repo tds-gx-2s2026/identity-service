@@ -2,10 +2,8 @@ package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.exception.ImageNotFoundException;
 import com.udesax.identity_service.exception.InvalidImageException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
-import org.springframework.stereotype.Service;
 
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -14,11 +12,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-@Service
 public class LocalImageStorage implements ImageStorage {
     private final Path root;
 
-    public LocalImageStorage(@Value("${app.media.root:./data/media}") String root) {
+    public LocalImageStorage(String root) {
         this.root = Path.of(root).toAbsolutePath().normalize();
     }
 
