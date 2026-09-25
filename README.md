@@ -247,6 +247,39 @@ Variables relacionadas:
 - `DELETION_RECONCILE_ENABLED`: permite apagar el barrido (por defecto, `true`).
   Los tests lo desactivan para que el scheduler no interfiera entre contextos.
 
+### Cambio de privacidad y propagación
+
+`PATCH /users/me/privacy` permite modificar la privacidad de la cuenta (`isPrivate`).
+Ante un pase de privada a pública, el cambio se confirma y persiste de forma inmediata
+en Identity, respondiendo `200` con el estado persistido (`isPrivate=false`),
+independientemente del estado de `social-service`. La llamada remota a Social
+(`POST {SOCIAL_SERVICE_URL}/internal/users/{id}/accept-pending-follows`) ocurre
+**después** de confirmar la transacción local, nunca dentro de ella.
+
+Si Social responde exitosamente (2xx), la marca de propagación se limpia. Si Social está caído,
+devuelve 5xx o excede el timeout, la privacidad permanece confirmada como pública en Identity,
+se registra un `WARN` y el estado pendiente queda registrado en la columna
+`pending_follows_sync_requested_at`.
+
+Un barrido periódico de reconciliación reintenta la aceptación de follows para todas las
+cuentas activas y públicas que tengan la marca pendiente, sin límite de reintentos
+(el endpoint en Social es idempotente). Si la cuenta vuelve a ser privada antes de que
+Social responda, la marca se limpia inmediatamente (`pending_follows_sync_requested_at = NULL`),
+evitando que el barrido acepte solicitudes creadas mientras la cuenta volvió a ser privada.
+
+Carrera residual (aceptada): existe una pequeña ventana de tiempo durante la llamada remota en
+la que si la cuenta pasa a privada y un tercero envía una solicitud, dicha solicitud podría ser
+aceptada si el `accept-pending-follows` todavía estaba en curso. Cerrar esta ventana exigiría
+bloquear la fila durante la llamada remota, lo cual se descarta para evitar retener conexiones.
+
+La entidad `User` usa `@DynamicUpdate`: cada `UPDATE` escribe sólo las columnas modificadas. Así, una escritura concurrente sobre otro campo del usuario (por ejemplo, subir el avatar) que había leído el usuario antes de un cambio a privada no vuelve a dejar `is_private=false` ni la marca pendiente.
+
+Variables relacionadas:
+
+- `PRIVACY_RECONCILE_INTERVAL_MS`: período del barrido de reconciliación en milisegundos (por defecto, `60000`).
+- `PRIVACY_RECONCILE_ENABLED`: permite habilitar o deshabilitar el barrido periódico (por defecto, `true`).
+  Los tests lo desactivan (`false`) para evitar interferencias entre contextos.
+
 ### Problemas comunes
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la
