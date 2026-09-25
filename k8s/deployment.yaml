@@ -8,10 +8,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
+    type: Recreate
   selector:
     matchLabels:
       app: identity-service
@@ -20,10 +17,11 @@ spec:
       labels:
         app: identity-service
     spec:
+      serviceAccountName: tds-group-2-s3-sa
       containers:
         - name: identity-service
-          image: ${ECR_REGISTRY}/tds-group-2/identity-service:${IMAGE_TAG} #image_tag es el sha del commit
-          imagePullPolicy: IfNotPresent
+          image: 172786533418.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/identity-service:latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 8080
               name: http
@@ -48,21 +46,11 @@ spec:
                 configMapKeyRef:
                   name: identity-service-config
                   key: media-public-prefix
-            - name: DB_HOST
+            - name: DATABASE_URL
               valueFrom:
-                configMapKeyRef:
-                  name: identity-service-config
-                  key: db-host
-            - name: DB_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: identity-service-config
-                  key: db-port
-            - name: DB_NAME
-              valueFrom:
-                configMapKeyRef:
-                  name: identity-service-config
-                  key: db-name
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: database-url
             - name: DB_POOL_SIZE
               valueFrom:
                 configMapKeyRef:
@@ -133,33 +121,52 @@ spec:
                 secretKeyRef:
                   name: identity-service-secret
                   key: mail-password
-            - name: MEDIA_ROOT
+            - name: MEDIA_STORAGE
               valueFrom:
                 configMapKeyRef:
                   name: identity-service-config
-                  key: media-root
+                  key: media-storage
+            - name: MEDIA_S3_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: s3-bucket-name
+            - name: MEDIA_S3_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: media-s3-prefix
+            - name: AWS_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: s3-region
             - name: JAVA_TOOL_OPTIONS
               valueFrom:
                 configMapKeyRef:
                   name: identity-service-config
                   key: java-tool-options
+          startupProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 30
           livenessProbe:
             tcpSocket:
               port: 8080
-            initialDelaySeconds: 45 # tiempo de espera para que levante la app antes del primer health check
             periodSeconds: 10
             failureThreshold: 3
           readinessProbe:
             httpGet:
               path: /actuator/health
               port: 8080
-            initialDelaySeconds: 30
             periodSeconds: 5
+            timeoutSeconds: 3
             failureThreshold: 3
           resources:
             requests:
-              cpu: "250m"
-              memory: "384Mi"
+              cpu: "100m"
+              memory: "128Mi"
             limits:
               cpu: "500m"
               memory: "512Mi"
