@@ -38,7 +38,7 @@ class UserAccountServiceTest {
     @Mock
     AuthSessionService authSessionService;
     @Mock
-    ImageStorage imageStorage;
+    ImageCleanup imageCleanup;
     @Mock
     RestTemplate restTemplate;
     UserService service;
@@ -48,7 +48,7 @@ class UserAccountServiceTest {
     @BeforeEach
     void setUp() {
         service = new UserService(userRepository, passwordEncoder, tokenRepository,
-                verificationEmailSender, refreshTokenService, authSessionService, imageStorage,
+                verificationEmailSender, refreshTokenService, authSessionService, imageCleanup,
                 restTemplate);
         userId = UUID.randomUUID();
         user = new User();
@@ -89,7 +89,7 @@ class UserAccountServiceTest {
         assertThat(user.getStatus()).isEqualTo(AccountStatus.DELETED);
         verify(authSessionService).revokeAllForUser(userId);
         verify(refreshTokenService).revokeAllForUser(userId);
-        verify(imageStorage, times(2)).delete(null);
+        verify(imageCleanup, times(2)).deleteAfterCommit(null);
         verify(userRepository).save(user);
     }
 

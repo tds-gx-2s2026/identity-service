@@ -27,12 +27,13 @@ class ProfileImageServiceTest {
     @Mock UserService userService;
     @Mock UserRepository userRepository;
     @Mock ImageStorage storage;
+    @Mock ImageCleanup imageCleanup;
     ProfileImageService service;
     User user;
     UUID userId;
 
     @BeforeEach void setUp() {
-        service = new ProfileImageService(userService, userRepository, storage);
+        service = new ProfileImageService(userService, userRepository, storage, imageCleanup);
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
@@ -50,7 +51,9 @@ class ProfileImageServiceTest {
         User result = service.updateAvatar(userId, file);
 
         assertThat(result.getAvatarKey()).isEqualTo("new.png");
-        verify(storage).delete("old.png");
+        verify(imageCleanup).deleteOnRollback("new.png");
+        verify(imageCleanup).deleteAfterCommit("old.png");
+        verify(storage, never()).delete(any());
     }
 
     @Test void aceptaJpegCompletoAunqueElMimeYLaExtensionNoSeanConfiables() throws Exception {
@@ -63,6 +66,7 @@ class ProfileImageServiceTest {
         User result = service.updateHeader(userId, file);
 
         assertThat(result.getHeaderKey()).isEqualTo("header.jpg");
+        verify(imageCleanup).deleteOnRollback("header.jpg");
     }
 
     @Test void rechazaPngTruncadoAunqueLaFirmaSeaValida() {
@@ -70,7 +74,7 @@ class ProfileImageServiceTest {
         assertThatThrownBy(() -> service.updateAvatar(userId,
                 new MockMultipartFile("file", "foto.png", "image/png", truncated)))
                 .isInstanceOf(InvalidImageException.class);
-        verifyNoInteractions(storage);
+        verifyNoInteractions(storage, imageCleanup);
     }
 
     @Test void rechazaJpegSinEstructuraCompleta() {
@@ -78,7 +82,7 @@ class ProfileImageServiceTest {
         assertThatThrownBy(() -> service.updateAvatar(userId,
                 new MockMultipartFile("file", "foto.jpg", "image/jpeg", fake)))
                 .isInstanceOf(InvalidImageException.class);
-        verifyNoInteractions(storage);
+        verifyNoInteractions(storage, imageCleanup);
     }
 
     @Test void rechazaContenidoQueNoEsJpgNiPng() {
@@ -86,7 +90,7 @@ class ProfileImageServiceTest {
         assertThatThrownBy(() -> service.updateAvatar(userId,
                 new MockMultipartFile("file", "foto.png", "image/png", script)))
                 .isInstanceOf(InvalidImageException.class);
-        verifyNoInteractions(storage);
+        verifyNoInteractions(storage, imageCleanup);
     }
 
     @Test void eliminarAvatarVuelveAlDefault() {
@@ -94,7 +98,60 @@ class ProfileImageServiceTest {
         when(userRepository.save(user)).thenReturn(user);
         User result = service.deleteAvatar(userId);
         assertThat(result.getAvatarKey()).isNull();
-        verify(storage).delete("old.jpg");
+        verify(imageCleanup).deleteAfterCommit("old.jpg");
+        verify(storage, never()).delete(any());
+    }
+
+    @Test void eliminarPortadaProgramaBorradoPostCommit() {
+        user.setHeaderKey("old-header.jpg");
+        when(userRepository.save(user)).thenReturn(user);
+        User result = service.deleteHeader(userId);
+        assertThat(result.getHeaderKey()).isNull();
+        verify(imageCleanup).deleteAfterCommit("old-header.jpg");
+        verify(storage, never()).delete(any());
+    }
+
+    @Test void siFallaSaveElNuevoQuedaProgramadoParaRollbackYElAnteriorNoSeBorra() throws Exception {
+        user.setAvatarKey("old.png");
+        byte[] png = image("png");
+        MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", png);
+        when(storage.store(any(InputStream.class), eq(file.getSize()), eq(5L * 1024 * 1024), eq("png")))
+                .thenReturn("new.png");
+        when(userRepository.save(user)).thenThrow(new RuntimeException("Falla en base de datos"));
+
+        assertThatThrownBy(() -> service.updateAvatar(userId, file))
+                .isInstanceOf(RuntimeException.class);
+
+        verify(imageCleanup).deleteOnRollback("new.png");
+        verify(imageCleanup, never()).deleteAfterCommit(any());
+        verify(storage, never()).delete(any());
+    }
+
+    @Test void registraBorradoEnRollbackAunqueFalleElCierreDelStream() throws Exception {
+        byte[] png = image("png");
+        org.springframework.web.multipart.MultipartFile file = mock(org.springframework.web.multipart.MultipartFile.class);
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn((long) png.length);
+
+        InputStream secondStream = new java.io.FilterInputStream(new java.io.ByteArrayInputStream(png)) {
+            @Override
+            public void close() throws java.io.IOException {
+                throw new java.io.IOException("Falla al cerrar el stream");
+            }
+        };
+
+        when(file.getInputStream())
+                .thenReturn(new java.io.ByteArrayInputStream(png))
+                .thenReturn(secondStream);
+
+        when(storage.store(any(InputStream.class), eq((long) png.length), eq(5L * 1024 * 1024), eq("png")))
+                .thenReturn("new.png");
+
+        assertThatThrownBy(() -> service.updateAvatar(userId, file))
+                .isInstanceOf(InvalidImageException.class)
+                .hasMessage("No se pudo procesar la imagen");
+
+        verify(imageCleanup).deleteOnRollback("new.png");
     }
 
     @Test void aceptaAvatarDeExactamente5MiB() throws Exception {
