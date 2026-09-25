@@ -136,7 +136,8 @@ class FlywayMigrationIntegrationTest {
                         "--spring.datasource.password=" + dbPassword(),
                         "--spring.jpa.hibernate.ddl-auto=validate",
                         "--spring.flyway.enabled=true",
-                        "--app.deletion.reconcile-enabled=false");
+                        "--app.deletion.reconcile-enabled=false",
+                        "--app.privacy.reconcile-enabled=false");
     }
 
     private ConfigurableApplicationContext startApplicationAtVersionThree() {
@@ -149,7 +150,8 @@ class FlywayMigrationIntegrationTest {
                         "--spring.jpa.hibernate.ddl-auto=none",
                         "--spring.flyway.enabled=true",
                         "--spring.flyway.target=3",
-                        "--app.deletion.reconcile-enabled=false");
+                        "--app.deletion.reconcile-enabled=false",
+                        "--app.privacy.reconcile-enabled=false");
     }
 
     private ConfigurableApplicationContext startApplicationAtVersionSix() {
@@ -162,7 +164,8 @@ class FlywayMigrationIntegrationTest {
                         "--spring.jpa.hibernate.ddl-auto=none",
                         "--spring.flyway.enabled=true",
                         "--spring.flyway.target=6",
-                        "--app.deletion.reconcile-enabled=false");
+                        "--app.deletion.reconcile-enabled=false",
+                        "--app.privacy.reconcile-enabled=false");
     }
 
     private void assertMigrationState(ConfigurableApplicationContext context) {

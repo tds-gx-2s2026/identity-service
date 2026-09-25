@@ -121,6 +121,7 @@
 					     tomar un usuario DELETED que dejo otra clase. -->
 					<systemPropertyVariables>
 						<app.deletion.reconcile-enabled>false</app.deletion.reconcile-enabled>
+						<app.privacy.reconcile-enabled>false</app.privacy.reconcile-enabled>
 					</systemPropertyVariables>
 				</configuration>
 			</plugin>
@@ -139,6 +140,7 @@
 					<!-- Mismo apagado del barrido que en Surefire: ver nota alli. -->
 					<systemPropertyVariables>
 						<app.deletion.reconcile-enabled>false</app.deletion.reconcile-enabled>
+						<app.privacy.reconcile-enabled>false</app.privacy.reconcile-enabled>
 					</systemPropertyVariables>
 					<includes>
 						<include>**/*Test.java</include>

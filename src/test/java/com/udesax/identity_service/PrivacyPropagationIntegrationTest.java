@@ -10,6 +10,7 @@ import com.udesax.identity_service.repository.RefreshTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.PrivacyPropagationMarker;
+import com.udesax.identity_service.service.PrivacyReconciliationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,12 +36,16 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -66,6 +71,9 @@ class PrivacyPropagationIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private PrivacyReconciliationService reconciliationService;
+
+    @Autowired
     private PrivacyPropagationMarker propagationMarker;
 
     @Autowired
@@ -89,6 +97,7 @@ class PrivacyPropagationIntegrationTest {
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
+        registry.add("app.privacy.reconcile-enabled", () -> "false");
         registry.add("app.deletion.reconcile-enabled", () -> "false");
         registry.add("app.social-service.base-url", () -> "http://localhost:8001");
         registry.add("internal.api-key", () -> "test-internal-key");
@@ -162,6 +171,116 @@ class PrivacyPropagationIntegrationTest {
     }
 
     @Test
+    void reconciliacionConSocialRecuperadoLimpiaLaMarca() {
+        User user = createPrivateUser("user3@udesa.edu.ar", "@user3");
+        user.setPrivate(false);
+        user.setPendingFollowsSyncRequestedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        userRepository.saveAndFlush(user);
+
+        String expectedUrl = "http://localhost:8001/internal/users/" + user.getId() + "/accept-pending-follows";
+        when(restTemplate.postForEntity(eq(expectedUrl), any(), eq(Void.class)))
+                .thenReturn(ResponseEntity.ok().build());
+
+        reconciliationService.reconcile();
+
+        User inDb = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(inDb.getPendingFollowsSyncRequestedAt()).isNull();
+        verify(restTemplate, times(1)).postForEntity(eq(expectedUrl), any(), eq(Void.class));
+    }
+
+    @Test
+    void reintentoNoVuelveALlamarUnaVezConfirmado() {
+        User user = createPrivateUser("user4@udesa.edu.ar", "@user4");
+        user.setPrivate(false);
+        user.setPendingFollowsSyncRequestedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        userRepository.saveAndFlush(user);
+
+        String expectedUrl = "http://localhost:8001/internal/users/" + user.getId() + "/accept-pending-follows";
+        when(restTemplate.postForEntity(eq(expectedUrl), any(), eq(Void.class)))
+                .thenReturn(ResponseEntity.ok().build());
+
+        reconciliationService.reconcile();
+
+        User inDb = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(inDb.getPendingFollowsSyncRequestedAt()).isNull();
+        verify(restTemplate, times(1)).postForEntity(eq(expectedUrl), any(), eq(Void.class));
+
+        // Segundo barrido: la marca ya es NULL, no debe haber llamadas adicionales
+        reconciliationService.reconcile();
+        verifyNoMoreInteractions(restTemplate);
+    }
+
+    @Test
+    void volverAPrivadaLimpiaLaMarcaYElBarridoNoLlama() throws Exception {
+        User user = createPrivateUser("user5@udesa.edu.ar", "@user5");
+        TokenPair tokens = authService.login(user.getEmail(), PASSWORD);
+
+        String expectedUrl = "http://localhost:8001/internal/users/" + user.getId() + "/accept-pending-follows";
+        when(restTemplate.postForEntity(eq(expectedUrl), any(), eq(Void.class)))
+                .thenThrow(new ResourceAccessException("Social down"));
+
+        // Pasa a publica con Social caido
+        mockMvc.perform(patch("/users/me/privacy")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPrivate\":false}"))
+                .andExpect(status().isOk());
+
+        User afterPublic = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(afterPublic.isPrivate()).isFalse();
+        assertThat(afterPublic.getPendingFollowsSyncRequestedAt()).isNotNull();
+
+        // Vuelve a privada
+        mockMvc.perform(patch("/users/me/privacy")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isPrivate\":true}"))
+                .andExpect(status().isOk());
+
+        User afterPrivate = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(afterPrivate.isPrivate()).isTrue();
+        assertThat(afterPrivate.getPendingFollowsSyncRequestedAt()).isNull();
+
+        clearInvocations(restTemplate);
+
+        // Barrido de reconciliacion
+        reconciliationService.reconcile();
+        verify(restTemplate, never()).postForEntity(any(), any(), any());
+    }
+
+    @Test
+    void barridoSeleccionaSoloActivasPublicasConMarca() {
+        // Cuenta 1: ACTIVE, publica con marca (debe aparecer)
+        User u1 = createPrivateUser("u1@udesa.edu.ar", "@u1");
+        u1.setPrivate(false);
+        u1.setPendingFollowsSyncRequestedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        userRepository.saveAndFlush(u1);
+
+        // Cuenta 2: ACTIVE, privada con marca forzada (debe quedar fuera)
+        User u2 = createPrivateUser("u2@udesa.edu.ar", "@u2");
+        u2.setPrivate(true);
+        u2.setPendingFollowsSyncRequestedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        userRepository.saveAndFlush(u2);
+
+        // Cuenta 3: SUSPENDED, publica con marca (debe quedar fuera)
+        User u3 = createPrivateUser("u3@udesa.edu.ar", "@u3");
+        u3.setStatus(AccountStatus.SUSPENDED);
+        u3.setPrivate(false);
+        u3.setPendingFollowsSyncRequestedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        userRepository.saveAndFlush(u3);
+
+        // Cuenta 4: ACTIVE, publica sin marca (debe quedar fuera)
+        User u4 = createPrivateUser("u4@udesa.edu.ar", "@u4");
+        u4.setPrivate(false);
+        u4.setPendingFollowsSyncRequestedAt(null);
+        userRepository.saveAndFlush(u4);
+
+        List<UUID> pendingIds = userRepository.findIdsWithPendingFollowsSync(AccountStatus.ACTIVE);
+
+        assertThat(pendingIds).containsExactly(u1.getId());
+    }
+
+    @Test
     void limpiezaCondicionalNoBorraUnaMarcaNueva() {
         User user = createPrivateUser("user7@udesa.edu.ar", "@user7");
         Instant valorViejo = Instant.now().minus(60, ChronoUnit.SECONDS).truncatedTo(ChronoUnit.MICROS);
@@ -200,6 +319,30 @@ class PrivacyPropagationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"isPrivate\":false}"))
                 .andExpect(status().isOk());
+
+        assertThat(observed).containsExactly("tx=false,active=0");
+    }
+
+    @Test
+    void reconciliacionNoMantieneTransaccionNiConexionDuranteLaLlamadaASocial() throws Exception {
+        User user = createPrivateUser("notx2@udesa.edu.ar", "@notx2");
+        user.setPrivate(false);
+        user.setPendingFollowsSyncRequestedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        userRepository.saveAndFlush(user);
+
+        String expectedUrl = "http://localhost:8001/internal/users/" + user.getId() + "/accept-pending-follows";
+        List<String> observed = new ArrayList<>();
+        when(restTemplate.postForEntity(eq(expectedUrl), any(), eq(Void.class))).thenAnswer(inv -> {
+            boolean txActive = TransactionSynchronizationManager.isActualTransactionActive();
+            int conns = activeConnections();
+            assertThat(txActive).isFalse();
+            assertThat(TransactionSynchronizationManager.hasResource(dataSource)).isFalse();
+            assertThat(conns).isZero();
+            observed.add("tx=" + txActive + ",active=" + conns);
+            return ResponseEntity.ok().build();
+        });
+
+        reconciliationService.reconcile();
 
         assertThat(observed).containsExactly("tx=false,active=0");
     }

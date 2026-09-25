@@ -80,6 +80,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             """)
     List<User> findByStatusAndPropagationIncomplete(@Param("status") AccountStatus status);
 
+    @Query("""
+            SELECT u.id FROM User u
+            WHERE u.status = :status
+              AND u.isPrivate = false
+              AND u.pendingFollowsSyncRequestedAt IS NOT NULL
+            """)
+    List<UUID> findIdsWithPendingFollowsSync(@Param("status") AccountStatus status);
+
     @Modifying
     @Query("""
             UPDATE User u SET u.pendingFollowsSyncRequestedAt = NULL
