@@ -25,16 +25,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.regex.Pattern;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.web.client.RestTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -51,13 +48,6 @@ public class UserService {
     private final RefreshTokenService refreshTokenService;
     private final AuthSessionService authSessionService;
     private final ImageStorage imageStorage;
-    private final RestTemplate restTemplate;
-
-    @Value("${app.social-service.base-url}")
-    private String socialServiceBaseUrl;
-
-    @Value("${internal.api-key}")
-    private String internalApiKey;
 
     public User register(String email, String rawPassword, String username, String displayName,
             boolean termsAccepted) {
@@ -163,21 +153,15 @@ public class UserService {
         boolean wasPrivate = user.isPrivate();
         boolean nowPrivate = request.isPrivate();
 
-        user.setPrivate(nowPrivate);
-        User saved = userRepository.save(user);
-
-        if (wasPrivate && !nowPrivate) {
-            acceptPendingFollows(userId);
+        if (nowPrivate) {
+            user.setPrivate(true);
+            user.setPendingFollowsSyncRequestedAt(null);
+        } else if (wasPrivate) {
+            user.setPrivate(false);
+            user.setPendingFollowsSyncRequestedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
         }
 
-        return saved;
-    }
-
-    private void acceptPendingFollows(UUID userId) {
-        String url = socialServiceBaseUrl + "/internal/users/" + userId + "/accept-pending-follows";
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Internal-Api-Key", internalApiKey);
-        restTemplate.postForEntity(url, new HttpEntity<>(headers), Void.class);
+        return userRepository.save(user);
     }
 
     @Transactional

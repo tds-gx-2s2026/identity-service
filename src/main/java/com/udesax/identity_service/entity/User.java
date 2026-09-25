@@ -106,6 +106,9 @@ public class User {
     @Column(name = "post_propagated_at")
     private Instant postPropagatedAt;
 
+    @Column(name = "pending_follows_sync_requested_at")
+    private Instant pendingFollowsSyncRequestedAt;
+
     @PrePersist
     @PreUpdate
     void ensureDeletedAtSetOnStatusChange() {

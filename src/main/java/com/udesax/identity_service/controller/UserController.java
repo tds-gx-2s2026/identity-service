@@ -7,6 +7,7 @@ import com.udesax.identity_service.dto.ChangePasswordRequest;
 import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import com.udesax.identity_service.service.AccountDeletionService;
 import com.udesax.identity_service.service.PasswordChangeService;
+import com.udesax.identity_service.service.PrivacyChangeService;
 import com.udesax.identity_service.service.ProfileImageService;
 import com.udesax.identity_service.service.UserService;
 
@@ -28,6 +29,7 @@ public class UserController {
     private final AccountDeletionService accountDeletionService;
     private final PasswordChangeService passwordChangeService;
     private final ProfileImageService profileImageService;
+    private final PrivacyChangeService privacyChangeService;
 
     @GetMapping
     public UserProfileResponse me(Authentication authentication) {
@@ -43,7 +45,7 @@ public class UserController {
     @PatchMapping("/privacy")
     public UserProfileResponse updatePrivacy(@Valid @RequestBody UpdatePrivacyRequest request,
             Authentication authentication) {
-        return UserProfileResponse.from(userService.updatePrivacy(userId(authentication), request));
+        return UserProfileResponse.from(privacyChangeService.updatePrivacyWithPropagation(userId(authentication), request));
     }
 
     @DeleteMapping
