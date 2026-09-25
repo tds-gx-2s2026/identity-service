@@ -1,5 +1,6 @@
 package com.udesax.identity_service.controller;
 
+import com.udesax.identity_service.exception.ImageNotFoundException;
 import com.udesax.identity_service.service.ImageStorage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -24,5 +25,10 @@ public class MediaController {
     public ResponseEntity<Resource> image(@PathVariable String key) {
         String contentType = key.endsWith(".png") ? "image/png" : "image/jpeg";
         return ResponseEntity.ok().header("Content-Type", contentType).body(storage.load(key));
+    }
+
+    @ExceptionHandler(ImageNotFoundException.class)
+    ResponseEntity<Void> imagenNoEncontrada() {
+        return ResponseEntity.notFound().build();
     }
 }

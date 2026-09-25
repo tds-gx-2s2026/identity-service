@@ -1,5 +1,6 @@
 package com.udesax.identity_service.service;
 
+import com.udesax.identity_service.exception.ImageNotFoundException;
 import com.udesax.identity_service.exception.InvalidImageException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
@@ -38,9 +39,12 @@ public class LocalImageStorage implements ImageStorage {
 
     @Override
     public Resource load(String key) {
+        if (!ImageKeys.isValid(key)) {
+            throw new ImageNotFoundException("Imagen no encontrada");
+        }
         Path file = resolve(key);
         if (!Files.isRegularFile(file)) {
-            throw new InvalidImageException("Imagen no encontrada");
+            throw new ImageNotFoundException("Imagen no encontrada");
         }
         return new FileSystemResource(file);
     }

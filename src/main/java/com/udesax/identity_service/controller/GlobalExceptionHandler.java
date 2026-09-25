@@ -7,6 +7,7 @@ import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
+import com.udesax.identity_service.exception.ImageNotFoundException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -84,6 +85,12 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, String>> handlePersistenceUnavailable(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "Servicio de identidad no disponible"));
+    }
+
+    @ExceptionHandler(ImageNotFoundException.class)
+    ResponseEntity<Map<String, String>> handleImageNotFound(ImageNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", "Imagen no encontrada"));
     }
 
     @ExceptionHandler(RuntimeException.class)
