@@ -1,5 +1,6 @@
 package com.udesax.identity_service.service;
 
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 final class ImageKeys {
@@ -10,5 +11,12 @@ final class ImageKeys {
 
     static boolean isValid(String key) {
         return key != null && KEY_PATTERN.matcher(key).matches();
+    }
+
+    static String newKey(String extension) {
+        if (!"jpg".equals(extension) && !"png".equals(extension)) {
+            throw new IllegalArgumentException("Extensión inválida para nueva imagen: " + extension);
+        }
+        return UUID.randomUUID() + "." + extension;
     }
 }

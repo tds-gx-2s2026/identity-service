@@ -55,7 +55,7 @@ public class ProfileImageService {
         try (var validationStream = file.getInputStream()) {
             String extension = ImageContentValidator.validate(validationStream, max);
             try (var storageStream = file.getInputStream()) {
-                newKey = storage.store(storageStream, max, extension);
+                newKey = storage.store(storageStream, file.getSize(), max, extension);
             }
         } catch (IOException exception) {
             throw new InvalidImageException("No se pudo procesar la imagen");

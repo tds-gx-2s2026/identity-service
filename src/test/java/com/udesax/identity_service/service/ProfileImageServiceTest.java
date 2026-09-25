@@ -42,12 +42,12 @@ class ProfileImageServiceTest {
     @Test void aceptaPngPorFirmaYReemplazaAvatarAnterior() throws Exception {
         user.setAvatarKey("old.png");
         byte[] png = image("png");
-        when(storage.store(any(InputStream.class), eq(5L * 1024 * 1024), eq("png")))
+        MockMultipartFile file = new MockMultipartFile("file", "malware.exe", "application/octet-stream", png);
+        when(storage.store(any(InputStream.class), eq(file.getSize()), eq(5L * 1024 * 1024), eq("png")))
                 .thenReturn("new.png");
         when(userRepository.save(user)).thenReturn(user);
 
-        User result = service.updateAvatar(userId,
-                new MockMultipartFile("file", "malware.exe", "application/octet-stream", png));
+        User result = service.updateAvatar(userId, file);
 
         assertThat(result.getAvatarKey()).isEqualTo("new.png");
         verify(storage).delete("old.png");
@@ -55,12 +55,12 @@ class ProfileImageServiceTest {
 
     @Test void aceptaJpegCompletoAunqueElMimeYLaExtensionNoSeanConfiables() throws Exception {
         byte[] jpeg = image("jpg");
-        when(storage.store(any(InputStream.class), eq(10L * 1024 * 1024), eq("jpg")))
+        MockMultipartFile file = new MockMultipartFile("file", "archivo.bin", "application/octet-stream", jpeg);
+        when(storage.store(any(InputStream.class), eq(file.getSize()), eq(10L * 1024 * 1024), eq("jpg")))
                 .thenReturn("header.jpg");
         when(userRepository.save(user)).thenReturn(user);
 
-        User result = service.updateHeader(userId,
-                new MockMultipartFile("file", "archivo.bin", "application/octet-stream", jpeg));
+        User result = service.updateHeader(userId, file);
 
         assertThat(result.getHeaderKey()).isEqualTo("header.jpg");
     }
@@ -95,6 +95,44 @@ class ProfileImageServiceTest {
         User result = service.deleteAvatar(userId);
         assertThat(result.getAvatarKey()).isNull();
         verify(storage).delete("old.jpg");
+    }
+
+    @Test void aceptaAvatarDeExactamente5MiB() throws Exception {
+        long fiveMib = 5L * 1024 * 1024;
+        byte[] png = image("png");
+        org.springframework.web.multipart.MultipartFile file = mock(org.springframework.web.multipart.MultipartFile.class);
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn(fiveMib);
+        when(file.getInputStream())
+                .thenReturn(new java.io.ByteArrayInputStream(png))
+                .thenReturn(new java.io.ByteArrayInputStream(png));
+        when(storage.store(any(InputStream.class), eq(fiveMib), eq(fiveMib), eq("png")))
+                .thenReturn("new.png");
+        when(userRepository.save(user)).thenReturn(user);
+
+        User result = service.updateAvatar(userId, file);
+
+        assertThat(result.getAvatarKey()).isEqualTo("new.png");
+        verify(storage).store(any(InputStream.class), eq(fiveMib), eq(fiveMib), eq("png"));
+    }
+
+    @Test void aceptaPortadaDeExactamente10MiB() throws Exception {
+        long tenMib = 10L * 1024 * 1024;
+        byte[] jpeg = image("jpg");
+        org.springframework.web.multipart.MultipartFile file = mock(org.springframework.web.multipart.MultipartFile.class);
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getSize()).thenReturn(tenMib);
+        when(file.getInputStream())
+                .thenReturn(new java.io.ByteArrayInputStream(jpeg))
+                .thenReturn(new java.io.ByteArrayInputStream(jpeg));
+        when(storage.store(any(InputStream.class), eq(tenMib), eq(tenMib), eq("jpg")))
+                .thenReturn("header.jpg");
+        when(userRepository.save(user)).thenReturn(user);
+
+        User result = service.updateHeader(userId, file);
+
+        assertThat(result.getHeaderKey()).isEqualTo("header.jpg");
+        verify(storage).store(any(InputStream.class), eq(tenMib), eq(tenMib), eq("jpg"));
     }
 
     private byte[] image(String format) throws Exception {

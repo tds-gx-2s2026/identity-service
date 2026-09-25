@@ -13,7 +13,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.UUID;
 
 @Service
 public class LocalImageStorage implements ImageStorage {
@@ -24,9 +23,9 @@ public class LocalImageStorage implements ImageStorage {
     }
 
     @Override
-    public String store(InputStream stream, long maxBytes, String extension) throws IOException {
+    public String store(InputStream stream, long contentLength, long maxBytes, String extension) throws IOException {
         Files.createDirectories(root);
-        String key = UUID.randomUUID() + "." + extension;
+        String key = ImageKeys.newKey(extension);
         Path target = resolve(key);
         try (InputStream limited = new SizeLimitedInputStream(stream, maxBytes)) {
             Files.copy(limited, target, StandardCopyOption.REPLACE_EXISTING);
