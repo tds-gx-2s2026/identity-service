@@ -1,9 +1,12 @@
 package com.udesax.identity_service.controller;
 
+import com.udesax.identity_service.exception.ImageKeyCollisionException;
 import com.udesax.identity_service.exception.ImageNotFoundException;
+import com.udesax.identity_service.exception.ImageStorageUnavailableException;
 import com.udesax.identity_service.service.ImageStorage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,5 +33,10 @@ public class MediaController {
     @ExceptionHandler(ImageNotFoundException.class)
     ResponseEntity<Void> imagenNoEncontrada() {
         return ResponseEntity.notFound().build();
+    }
+
+    @ExceptionHandler({ImageStorageUnavailableException.class, ImageKeyCollisionException.class})
+    ResponseEntity<Void> storageNoDisponible() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
     }
 }

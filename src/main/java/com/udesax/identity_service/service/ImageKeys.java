@@ -19,4 +19,14 @@ final class ImageKeys {
         }
         return UUID.randomUUID() + "." + extension;
     }
+
+    static String contentType(String key) {
+        if (key != null && key.endsWith(".png")) {
+            return "image/png";
+        }
+        if (key != null && key.endsWith(".jpg")) {
+            return "image/jpeg";
+        }
+        throw new IllegalArgumentException("Clave sin extensión de imagen reconocida: " + key);
+    }
 }
