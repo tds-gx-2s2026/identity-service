@@ -1,0 +1,14 @@
+# Nombre interno estable. El gateway y los otros servicios llaman a
+# http://identity-service:8080. No se expone en el Ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity-service
+  namespace: tds-group-2
+spec:
+  type: ClusterIP
+  selector:
+    app: identity-service
+  ports:
+    - port: 8080
+      targetPort: 8080

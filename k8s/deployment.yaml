@@ -1,0 +1,71 @@
+# ${IMAGE}, ${IMAGE_TAG} y ${CONFIG_HASH} los completa el pipeline antes de aplicar.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-service
+  namespace: tds-group-2
+  labels:
+    app: identity-service
+    app.kubernetes.io/version: "${IMAGE_TAG}"
+spec:
+  replicas: 1
+  # Recreate: Flyway migra al arrancar, así nunca corren dos versiones a la vez.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: identity-service
+  template:
+    metadata:
+      labels:
+        app: identity-service
+        app.kubernetes.io/version: "${IMAGE_TAG}"
+      annotations:
+        # Si cambia la config o un secreto, cambia el hash y se reinicia el pod.
+        checksum/config: "${CONFIG_HASH}"
+    spec:
+      containers:
+        - name: identity-service
+          image: "${IMAGE}:${IMAGE_TAG}"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: identity-service-config
+            - secretRef:
+                name: identity-service-secret
+          # Spring tarda en arrancar (y Flyway migra antes): hasta 3 minutos de margen.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: media
+              mountPath: /app/data/media
+      volumes:
+        # TODO(#204): reemplazar por almacenamiento persistente (S3).
+        - name: media
+          emptyDir: {}
