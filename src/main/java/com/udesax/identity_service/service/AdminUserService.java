@@ -52,6 +52,22 @@ public class AdminUserService {
         return target;
     }
 
+    @Transactional
+    public User reactivate(UUID actorId, UUID targetId) {
+        User target = manageableTarget(actorId, targetId);
+        if (target.getStatus() != AccountStatus.SUSPENDED) {
+            throw new AccountStatusConflictException("La cuenta no está suspendida");
+        }
+
+        // Los datos describen la suspension vigente; el historial es de #55 (audit logs).
+        target.setSuspensionReason(null);
+        target.setSuspendedAt(null);
+        target.setSuspendedBy(null);
+        // Las sesiones revocadas al suspender no reviven: el usuario vuelve a loguearse.
+        userService.changeAccountStatus(targetId, AccountStatus.ACTIVE);
+        return target;
+    }
+
     private User manageableTarget(UUID actorId, UUID targetId) {
         // Rol y estado actuales del actor, no los del JWT: falla cerrado si cambiaron.
         User actor = userRepository.findById(actorId)

@@ -60,6 +60,8 @@ class AdminUserControllerTest {
         authenticatedAs(Role.USER);
 
         suspend("{\"reason\":\"Spam\"}").andExpect(status().isForbidden());
+        mvc.perform(post("/admin/users/{id}/reactivate", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(adminUserService);
     }
 
@@ -134,6 +136,17 @@ class AdminUserControllerTest {
         when(adminUserService.suspend(any(), any(), anyString())).thenThrow(new AdminTargetNotFoundException());
 
         suspend("{\"reason\":\"Spam\"}").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reactivarDevuelveLaCuentaActiva() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.reactivate(ADMIN_ID, TARGET_ID)).thenReturn(target(AccountStatus.ACTIVE));
+
+        mvc.perform(post("/admin/users/{id}/reactivate", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.suspensionReason").doesNotExist());
     }
 
     private ResultActions suspend(String body) throws Exception {

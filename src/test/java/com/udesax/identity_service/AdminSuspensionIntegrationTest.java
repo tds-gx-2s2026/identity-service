@@ -130,6 +130,22 @@ class AdminSuspensionIntegrationTest {
                 .isEqualTo(AccountStatus.ACTIVE);
     }
 
+    @Test
+    void reactivarPermiteVolverAEntrarPeroNoReviveLaSesionVieja() throws Exception {
+        String oldStudentToken = login("/auth/login", student)[0];
+        String adminToken = login("/auth/admin/login", moderator)[0];
+        suspend(adminToken, student.getId(), "{\"reason\":\"Spam\"}").andExpect(status().isOk());
+
+        mvc.perform(post("/admin/users/{id}/reactivate", student.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        me(oldStudentToken).andExpect(status().isUnauthorized());
+        me(login("/auth/login", student)[0]).andExpect(status().isOk());
+        assertThat(userRepository.findById(student.getId()).orElseThrow().getSuspensionReason()).isNull();
+    }
+
     private String[] login(String path, User user) throws Exception {
         String body = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(credentials(user)))
                 .andExpect(status().isOk())

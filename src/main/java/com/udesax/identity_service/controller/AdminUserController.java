@@ -22,6 +22,11 @@ public class AdminUserController {
         return AdminUserResponse.from(adminUserService.suspend(actorId(authentication), id, request.reason()));
     }
 
+    @PostMapping("/{id}/reactivate")
+    public AdminUserResponse reactivate(@PathVariable UUID id, Authentication authentication) {
+        return AdminUserResponse.from(adminUserService.reactivate(actorId(authentication), id));
+    }
+
     private UUID actorId(Authentication authentication) {
         return UserController.userId(authentication);
     }

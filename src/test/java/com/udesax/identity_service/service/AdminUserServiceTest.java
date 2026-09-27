@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -161,6 +162,63 @@ class AdminUserServiceTest {
                 .isInstanceOf(AccountStatusConflictException.class);
         assertThat(target.getSuspensionReason()).isEqualTo("motivo original");
         verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    // --- reactivar ---
+
+    @Test
+    void reactivarVuelveAActiveYLimpiaLosDatosDeLaSuspension() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.SUSPENDED));
+        target.setSuspensionReason("Spam");
+        target.setSuspendedAt(Instant.now());
+        target.setSuspendedBy(UUID.randomUUID());
+
+        service.reactivate(moderator.getId(), target.getId());
+
+        assertThat(target.getSuspensionReason()).isNull();
+        assertThat(target.getSuspendedAt()).isNull();
+        assertThat(target.getSuspendedBy()).isNull();
+        verify(userService).changeAccountStatus(target.getId(), AccountStatus.ACTIVE);
+    }
+
+    @Test
+    void reactivarCuentaActivaEsConflicto() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.ACTIVE));
+
+        assertThatThrownBy(() -> service.reactivate(moderator.getId(), target.getId()))
+                .isInstanceOf(AccountStatusConflictException.class);
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    @Test
+    void reactivarCuentaEliminadaDevuelveNoEncontrado() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.DELETED));
+
+        assertThatThrownBy(() -> service.reactivate(moderator.getId(), target.getId()))
+                .isInstanceOf(AdminTargetNotFoundException.class);
+    }
+
+    @Test
+    void moderadorNoPuedeReactivarOtroModerador() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.MODERATOR, AccountStatus.SUSPENDED));
+
+        assertThatThrownBy(() -> service.reactivate(moderator.getId(), target.getId()))
+                .isInstanceOf(AdminActionForbiddenException.class);
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    @Test
+    void superadminPuedeReactivarModerador() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.MODERATOR, AccountStatus.SUSPENDED));
+
+        service.reactivate(superadmin.getId(), target.getId());
+
+        verify(userService).changeAccountStatus(target.getId(), AccountStatus.ACTIVE);
     }
 
     private void assertForbiddenSuspension(Role actorRole, Role targetRole) {
