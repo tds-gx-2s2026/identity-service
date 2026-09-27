@@ -143,14 +143,16 @@ class AdminUserControllerTest {
     }
 
     @Test
-    void reactivarDevuelveLaCuentaActiva() throws Exception {
+    void reactivarDevuelveLaCuentaActivaConLosDatosDeLaUltimaSuspension() throws Exception {
         authenticatedAs(Role.MODERATOR);
-        when(adminUserService.reactivate(ADMIN_ID, TARGET_ID)).thenReturn(target(AccountStatus.ACTIVE));
+        User reactivated = target(AccountStatus.ACTIVE);
+        reactivated.setSuspensionReason("Spam");
+        when(adminUserService.reactivate(ADMIN_ID, TARGET_ID)).thenReturn(reactivated);
 
         mvc.perform(post("/admin/users/{id}/reactivate", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.suspensionReason").doesNotExist());
+                .andExpect(jsonPath("$.suspensionReason").value("Spam"));
     }
 
     @Test

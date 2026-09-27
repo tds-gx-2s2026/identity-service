@@ -61,10 +61,9 @@ public class AdminUserService {
             throw new AccountStatusConflictException("La cuenta no está suspendida");
         }
 
-        // Los datos describen la suspension vigente; el historial es de #55 (audit logs).
-        target.setSuspensionReason(null);
-        target.setSuspendedAt(null);
-        target.setSuspendedBy(null);
+        // Se conservan motivo, autor y fecha de la ultima suspension: hasta que
+        // existan los audit logs (#55) son el unico registro del porque. Una
+        // nueva suspension los reemplaza.
         // Las sesiones revocadas al suspender no reviven: el usuario vuelve a loguearse.
         userService.changeAccountStatus(targetId, AccountStatus.ACTIVE);
         return target;

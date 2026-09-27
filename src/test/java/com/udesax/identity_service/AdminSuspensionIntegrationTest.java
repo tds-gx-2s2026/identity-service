@@ -131,7 +131,7 @@ class AdminSuspensionIntegrationTest {
     }
 
     @Test
-    void reactivarPermiteVolverAEntrarPeroNoReviveLaSesionVieja() throws Exception {
+    void reactivarPermiteVolverAEntrarConservaElMotivoYNoReviveLaSesionVieja() throws Exception {
         String oldStudentToken = login("/auth/login", student)[0];
         String adminToken = login("/auth/admin/login", moderator)[0];
         suspend(adminToken, student.getId(), "{\"reason\":\"Spam\"}").andExpect(status().isOk());
@@ -143,7 +143,9 @@ class AdminSuspensionIntegrationTest {
 
         me(oldStudentToken).andExpect(status().isUnauthorized());
         me(login("/auth/login", student)[0]).andExpect(status().isOk());
-        assertThat(userRepository.findById(student.getId()).orElseThrow().getSuspensionReason()).isNull();
+        User reactivated = userRepository.findById(student.getId()).orElseThrow();
+        assertThat(reactivated.getSuspensionReason()).isEqualTo("Spam");
+        assertThat(reactivated.getSuspendedBy()).isEqualTo(moderator.getId());
     }
 
     @Test

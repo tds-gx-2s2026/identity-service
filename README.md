@@ -451,9 +451,11 @@ relación con el bloqueo entre usuarios de social-service.
   tokens, así que el access token vigente del usuario deja de validar en el
   request siguiente, tanto en Identity como en `session-state` para el Gateway.
   Suspender una cuenta ya suspendida devuelve `409` y conserva el motivo original.
-- `POST /admin/users/{id}/reactivate`: vuelve la cuenta a `ACTIVE` y limpia los
-  datos de la suspensión. Las sesiones revocadas no reviven: el usuario tiene que
-  volver a iniciar sesión. Reactivar una cuenta que no está suspendida devuelve `409`.
+- `POST /admin/users/{id}/reactivate`: vuelve la cuenta a `ACTIVE`. Conserva el
+  motivo, el autor y la fecha de la última suspensión, que una nueva suspensión
+  reemplaza. El historial completo queda para los audit logs (#55). Las sesiones
+  revocadas no reviven: el usuario tiene que volver a iniciar sesión. Reactivar una
+  cuenta que no está suspendida devuelve `409`.
 
 Las tres rutas devuelven `{ id, username, email, displayName, role, status,
 suspensionReason, suspendedAt, suspendedBy }`.

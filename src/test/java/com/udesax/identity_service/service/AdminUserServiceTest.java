@@ -168,19 +168,37 @@ class AdminUserServiceTest {
     // --- reactivar ---
 
     @Test
-    void reactivarVuelveAActiveYLimpiaLosDatosDeLaSuspension() {
+    void reactivarVuelveAActiveYConservaLosDatosDeLaUltimaSuspension() {
         User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
         User target = lockable(user(Role.USER, AccountStatus.SUSPENDED));
+        UUID suspendedBy = UUID.randomUUID();
+        Instant suspendedAt = Instant.parse("2026-09-27T12:00:00Z");
         target.setSuspensionReason("Spam");
-        target.setSuspendedAt(Instant.now());
-        target.setSuspendedBy(UUID.randomUUID());
+        target.setSuspendedAt(suspendedAt);
+        target.setSuspendedBy(suspendedBy);
 
         service.reactivate(moderator.getId(), target.getId());
 
-        assertThat(target.getSuspensionReason()).isNull();
-        assertThat(target.getSuspendedAt()).isNull();
-        assertThat(target.getSuspendedBy()).isNull();
+        // Hasta que existan los audit logs (#55) es el unico registro del porque.
+        assertThat(target.getSuspensionReason()).isEqualTo("Spam");
+        assertThat(target.getSuspendedAt()).isEqualTo(suspendedAt);
+        assertThat(target.getSuspendedBy()).isEqualTo(suspendedBy);
         verify(userService).changeAccountStatus(target.getId(), AccountStatus.ACTIVE);
+    }
+
+    @Test
+    void suspenderDeNuevoUnaCuentaReactivadaReemplazaLosDatosDeLaSuspensionAnterior() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.ACTIVE));
+        target.setSuspensionReason("motivo anterior");
+        target.setSuspendedAt(Instant.parse("2026-09-01T12:00:00Z"));
+        target.setSuspendedBy(UUID.randomUUID());
+
+        service.suspend(moderator.getId(), target.getId(), "motivo nuevo");
+
+        assertThat(target.getSuspensionReason()).isEqualTo("motivo nuevo");
+        assertThat(target.getSuspendedBy()).isEqualTo(moderator.getId());
+        assertThat(target.getSuspendedAt()).isAfter(Instant.parse("2026-09-01T12:00:00Z"));
     }
 
     @Test
