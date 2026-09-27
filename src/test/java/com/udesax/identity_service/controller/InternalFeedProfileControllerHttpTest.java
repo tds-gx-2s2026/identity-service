@@ -2,7 +2,9 @@ package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.service.UserService;
+import com.udesax.identity_service.support.PrefijoDeMediaPorDefecto;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Tag("integration")
+@ExtendWith(PrefijoDeMediaPorDefecto.class)
 class InternalFeedProfileControllerHttpTest {
 
     @DynamicPropertySource

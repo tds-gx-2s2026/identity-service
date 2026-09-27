@@ -43,7 +43,10 @@ expired or revoked tokens/sessions return `401`; inability to validate reliably
 returns `503`.
 
 Consumer services must use that contract, not receive `JWT_SECRET` or validate
-JWTs locally. Each consumer remains responsible for authorization and ownership
+JWTs locally. Approved exception (Fran, 2026-09-21, #202/#192): API Gateway
+shares Identity's HMAC key, verifies JWTs and calls the API-key-protected
+`POST /internal/auth/session-state` for current state and role. All other
+consumers keep `/auth/validate` without receiving the key. Each consumer remains responsible for authorization and ownership
 rules in its own domain. Never trust client-controlled identity, role, ownership
 or permission data. Security-sensitive behavior must fail closed.
 

@@ -162,15 +162,17 @@ class AuthLoginControllerTest {
     }
 
     @Test
-    void adminLogin_bloqueadaPorTresIntentos_devuelve423() throws Exception {
+    void adminLogin_bloqueadaPorTresIntentos_devuelve423ConLockedUntil() throws Exception {
+        Instant lockedUntil = Instant.now().plus(30, ChronoUnit.MINUTES);
         when(authService.adminLogin(anyString(), anyString()))
-                .thenThrow(new AccountLockedException(Instant.now().plus(30, ChronoUnit.MINUTES)));
+                .thenThrow(new AccountLockedException(lockedUntil));
 
         mockMvc.perform(post("/auth/admin/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new LoginRequest("mod@udesa.edu.ar", "mala"))))
-                .andExpect(status().isLocked());
+                .andExpect(status().isLocked())
+                .andExpect(jsonPath("$.lockedUntil").value(lockedUntil.toString()));
     }
 
     @Test

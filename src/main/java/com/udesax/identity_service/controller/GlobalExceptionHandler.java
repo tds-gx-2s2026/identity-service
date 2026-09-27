@@ -39,10 +39,15 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(AccountLockedException.class)
-    ResponseEntity<Map<String, String>> handleAccountLocked(AccountLockedException exception) {
+    ResponseEntity<Map<String, Object>> handleAccountLocked(AccountLockedException exception) {
         long minutes = Math.max(1, Duration.between(Instant.now(), exception.getLockedUntil()).toMinutes() + 1);
         return ResponseEntity.status(HttpStatus.LOCKED)
-                .body(Map.of("error", "Cuenta bloqueada temporalmente. Reintentá en " + minutes + " minutos."));
+                .body(Map.of(
+                        "error", "Cuenta bloqueada temporalmente. Reintentá en " + minutes + " minutos.",
+                        // instante exacto en ISO-8601, para que un cliente (ej. el
+                        // formulario del backoffice) pueda rehabilitarse solo sin
+                        // depender de "minutos" redondeados.
+                        "lockedUntil", exception.getLockedUntil().toString()));
     }
 
     @ExceptionHandler(AdminAccessRequiredException.class)

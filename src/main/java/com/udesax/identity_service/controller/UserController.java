@@ -5,6 +5,7 @@ import com.udesax.identity_service.dto.UpdateProfileRequest;
 import com.udesax.identity_service.dto.UserProfileResponse;
 import com.udesax.identity_service.dto.ChangePasswordRequest;
 import com.udesax.identity_service.dto.UpdatePrivacyRequest;
+import com.udesax.identity_service.service.AccountDeletionService;
 import com.udesax.identity_service.service.PasswordChangeService;
 import com.udesax.identity_service.service.ProfileImageService;
 import com.udesax.identity_service.service.UserService;
@@ -24,6 +25,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserController {
     private final UserService userService;
+    private final AccountDeletionService accountDeletionService;
     private final PasswordChangeService passwordChangeService;
     private final ProfileImageService profileImageService;
 
@@ -47,7 +49,7 @@ public class UserController {
     @DeleteMapping
     public ResponseEntity<Map<String, String>> delete(@Valid @RequestBody DeleteAccountRequest request,
             Authentication authentication) {
-        userService.deleteAccount(userId(authentication), request.password());
+        accountDeletionService.deleteAccountWithPropagation(userId(authentication), request.password());
         return ResponseEntity.ok(Map.of("message", "Cuenta eliminada"));
     }
 

@@ -206,6 +206,47 @@ como reemplazo. Cada servicio consumidor debe recibir la misma credencial por
 su entorno y no debe versionarla ni exponerla al cliente mobile.
 
 
+### Eliminación de cuenta y propagación
+
+`DELETE /users/me` exige la contraseña actual, marca la cuenta como `DELETED`,
+revoca todas las sesiones y refresh tokens, y registra `deleted_at`. A partir de
+ahí el usuario no puede volver a iniciar sesión ni renovar la sesión.
+
+Como la baja también tiene que reflejarse en el grafo social y en las
+publicaciones, Identity avisa por HTTP a los otros dos servicios:
+
+- `POST {SOCIAL_SERVICE_URL}/internal/users/{id}/deleted`
+- `POST {POST_SERVICE_URL}/internal/users/{id}/deleted`
+
+Ambos avisos van con `X-Internal-Api-Key` y se emiten **después** de que la baja
+commiteó, nunca dentro de su transacción. Si un destino está caído, la baja
+queda firme igual y el usuario recibe una respuesta exitosa: un servicio ajeno
+no puede revertir la eliminación de una cuenta. Cada fallo se registra como
+`WARN` con el usuario y el destino. El cliente HTTP aplica timeouts de conexión
+y lectura para que un destino que acepta la conexión pero no responde tampoco
+bloquee indefinidamente la baja ni el barrido.
+
+Lo que no se pudo entregar lo repara un barrido periódico que reintenta sólo los
+destinos pendientes, apoyándose en `social_propagated_at` y `post_propagated_at`.
+Las dos operaciones remotas son idempotentes, así que reintentar es inofensivo.
+
+Las cuentas que ya estaban en `DELETED` antes de esta migración reciben un
+`deleted_at` de backfill. Ese valor es una **línea de base para la
+reconciliación, no la fecha histórica real de la baja**.
+
+Variables relacionadas:
+
+- `POST_SERVICE_URL`: URL base de post-service (por defecto,
+  `http://localhost:3000`).
+- `HTTP_CLIENT_CONNECT_TIMEOUT_MS`: máximo para establecer cada conexión HTTP
+  saliente (por defecto, `1000`).
+- `HTTP_CLIENT_READ_TIMEOUT_MS`: máximo de espera de la respuesta de cada
+  servicio (por defecto, `2000`).
+- `DELETION_RECONCILE_INTERVAL_MS`: período del barrido en milisegundos (por
+  defecto, `60000`).
+- `DELETION_RECONCILE_ENABLED`: permite apagar el barrido (por defecto, `true`).
+  Los tests lo desactivan para que el scheduler no interfiera entre contextos.
+
 ### Problemas comunes
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la
@@ -395,7 +436,13 @@ capa (ver issue de alineación de Gateway).
 Las imágenes se validan por su firma binaria y se transfieren al storage mediante
 streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
-Cuando no existe avatar, la respuesta usa `/media/default-avatar.svg`.
+
+Las URLs de avatar y portada se emiten bajo el prefijo `MEDIA_PUBLIC_PREFIX` (por
+defecto `/media`): `{prefijo}/{clave}`, y `{prefijo}/default-avatar.svg` cuando no
+existe avatar. Detrás del API Gateway se configura `/api/identity/media`; el Gateway
+quita ese prefijo y el servicio sigue sirviendo los archivos en `/media/...`. El
+valor debe empezar con `/` o con `http(s)://`; si no, el servicio no arranca. El
+contrato completo está en `docs/specs/191-url-publica-de-media.md` de `udesa-x`.
 
 Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
 `X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,
@@ -439,3 +486,9 @@ los ids que recibió en vez de fallar la búsqueda, así que un usuario con más
 de 1000 bloqueos **puede ver en los resultados a los que bloqueó primero**: en
 ese tramo el filtrado falla abierto, no cerrado. Subir el tope es cambiar una
 constante en cada servicio.
+
+## Consulta privada de estado (#192/#202)
+
+`POST /internal/auth/session-state` recibe `{sub, sid}` (UUIDs obligatorios) con `X-Internal-Api-Key`. Gateway debe haber verificado previamente el JWT. Responde 200 `{active:true,sub,sid,role}` con rol actual o 200 `{active:false}` si usuario/sesión no son válidos. Comprueba estado activo, pertenencia y revocación, sin caché, con `Cache-Control: no-store`. Key inválida: 401; payload inválido: 400; persistencia indisponible: 503. Gateway convierte los errores de servicio a 503, sin confundirlos con logout.
+
+Fran aprobó HMAC compartido el 21/09/2026: sólo Gateway recibe JWT_SECRET además de Identity; mantiene tokens actuales. Identity conserva emisión, refresh y revocación. Otros servicios siguen usando `/auth/validate`. Desplegar este endpoint antes de Gateway. Sin migraciones de datos.

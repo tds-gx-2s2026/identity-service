@@ -110,6 +110,37 @@ class AccessTokenValidationServiceTest {
                 .isInstanceOf(DataAccessResourceFailureException.class);
     }
 
+    @Test
+    void stateLookupUsesCurrentRoleAndDoesNotParseJWT() {
+        UUID sub = UUID.randomUUID(); UUID sid = UUID.randomUUID();
+        when(userRepository.findById(sub)).thenReturn(Optional.of(activeUser(sub, Role.SUPERADMIN)));
+        when(authSessionService.requireActive(sid, sub)).thenReturn(new AuthSession());
+        assertThat(service.validateState(new AccessTokenIdentity(sub, sid)).role()).isEqualTo(Role.SUPERADMIN);
+        org.mockito.Mockito.verifyNoInteractions(jwtService);
+    }
+
+    @Test
+    void stateLookupRejectsInactiveAndMissingUsers() {
+        for (AccountStatus status : AccountStatus.values()) {
+            if (status == AccountStatus.ACTIVE) continue;
+            UUID sub = UUID.randomUUID(); User user = activeUser(sub, Role.USER); user.setStatus(status);
+            when(userRepository.findById(sub)).thenReturn(Optional.of(user));
+            assertThatThrownBy(() -> service.validateState(new AccessTokenIdentity(sub, UUID.randomUUID())))
+                .isInstanceOf(InvalidAccessTokenException.class);
+        }
+        assertThatThrownBy(() -> service.validateState(new AccessTokenIdentity(UUID.randomUUID(), UUID.randomUUID())))
+            .isInstanceOf(InvalidAccessTokenException.class);
+    }
+
+    @Test
+    void stateLookupRejectsInactiveOrUnownedSession() {
+        UUID sub = UUID.randomUUID(); UUID sid = UUID.randomUUID();
+        when(userRepository.findById(sub)).thenReturn(Optional.of(activeUser(sub, Role.USER)));
+        when(authSessionService.requireActive(sid, sub)).thenThrow(new InvalidAccessTokenException());
+        assertThatThrownBy(() -> service.validateState(new AccessTokenIdentity(sub, sid)))
+            .isInstanceOf(InvalidAccessTokenException.class);
+    }
+
     private User activeUser(UUID id, Role role) {
         User user = new User();
         user.setId(id);
