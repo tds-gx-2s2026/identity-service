@@ -1,0 +1,163 @@
+package com.udesax.identity_service.controller;
+
+import com.udesax.identity_service.config.SecurityConfig;
+import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.AccountStatusConflictException;
+import com.udesax.identity_service.exception.AdminActionForbiddenException;
+import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.repository.UserRepository;
+import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AdminUserService;
+import com.udesax.identity_service.service.AuthenticatedSession;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(AdminUserController.class)
+@Import(SecurityConfig.class)
+class AdminUserControllerTest {
+
+    private static final UUID ADMIN_ID = UUID.randomUUID();
+    private static final UUID TARGET_ID = UUID.randomUUID();
+
+    @Autowired
+    MockMvc mvc;
+
+    @MockitoBean
+    AdminUserService adminUserService;
+    @MockitoBean
+    AccessTokenValidationService accessTokenValidationService;
+    @MockitoBean
+    UserRepository userRepository;
+
+    @Test
+    void sinTokenDevuelve401() throws Exception {
+        suspend("{\"reason\":\"Spam\"}").andExpect(status().isUnauthorized());
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void usuarioRegularRecibe403EnTodasLasRutasAdministrativas() throws Exception {
+        authenticatedAs(Role.USER);
+
+        suspend("{\"reason\":\"Spam\"}").andExpect(status().isForbidden());
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void moderadorSuspendeYRecibeElEstadoResultante() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        User suspended = target(AccountStatus.SUSPENDED);
+        suspended.setSuspensionReason("Spam");
+        suspended.setSuspendedBy(ADMIN_ID);
+        suspended.setSuspendedAt(Instant.parse("2026-09-27T12:00:00Z"));
+        when(adminUserService.suspend(ADMIN_ID, TARGET_ID, "Spam")).thenReturn(suspended);
+
+        suspend("{\"reason\":\"Spam\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(TARGET_ID.toString()))
+                .andExpect(jsonPath("$.status").value("SUSPENDED"))
+                .andExpect(jsonPath("$.suspensionReason").value("Spam"))
+                .andExpect(jsonPath("$.suspendedBy").value(ADMIN_ID.toString()))
+                .andExpect(jsonPath("$.suspendedAt").value("2026-09-27T12:00:00Z"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void superadminTambienPuedeSuspender() throws Exception {
+        authenticatedAs(Role.SUPERADMIN);
+        when(adminUserService.suspend(ADMIN_ID, TARGET_ID, "Spam")).thenReturn(target(AccountStatus.SUSPENDED));
+
+        suspend("{\"reason\":\"Spam\"}").andExpect(status().isOk());
+    }
+
+    @Test
+    void motivoAusenteVacioOEnBlancoDevuelve400SinLlamarAlServicio() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+
+        suspend("{}").andExpect(status().isBadRequest());
+        suspend("{\"reason\":\"\"}").andExpect(status().isBadRequest());
+        suspend("{\"reason\":\"   \"}").andExpect(status().isBadRequest());
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void motivoDeMasDe500CaracteresDevuelve400() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+
+        suspend("{\"reason\":\"" + "x".repeat(501) + "\"}").andExpect(status().isBadRequest());
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void reglaDeRolDevuelve403() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.suspend(any(), any(), anyString()))
+                .thenThrow(new AdminActionForbiddenException("Un moderador solo puede suspender usuarios"));
+
+        suspend("{\"reason\":\"Spam\"}")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Un moderador solo puede suspender usuarios"));
+    }
+
+    @Test
+    void cuentaYaSuspendidaDevuelve409() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.suspend(any(), any(), anyString()))
+                .thenThrow(new AccountStatusConflictException("La cuenta ya está suspendida"));
+
+        suspend("{\"reason\":\"Spam\"}").andExpect(status().isConflict());
+    }
+
+    @Test
+    void objetivoInexistenteDevuelve404() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.suspend(any(), any(), anyString())).thenThrow(new AdminTargetNotFoundException());
+
+        suspend("{\"reason\":\"Spam\"}").andExpect(status().isNotFound());
+    }
+
+    private ResultActions suspend(String body) throws Exception {
+        return mvc.perform(post("/admin/users/{id}/suspend", TARGET_ID)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer t")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    private void authenticatedAs(Role role) {
+        when(accessTokenValidationService.validate(anyString()))
+                .thenReturn(new AuthenticatedSession(ADMIN_ID, role, UUID.randomUUID()));
+    }
+
+    private User target(AccountStatus status) {
+        User user = new User();
+        user.setId(TARGET_ID);
+        user.setUsername("@ana");
+        user.setUsernameNormalized("@ana");
+        user.setEmail("ana@udesa.edu.ar");
+        user.setDisplayName("Ana");
+        user.setRole(Role.USER);
+        user.setStatus(status);
+        user.setPasswordHash("hash");
+        return user;
+    }
+}

@@ -1,0 +1,84 @@
+package com.udesax.identity_service.service;
+
+import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.AccountStatusConflictException;
+import com.udesax.identity_service.exception.AdminActionForbiddenException;
+import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Bloqueo administrativo (#54/#162). Se mapea al estado SUSPENDED existente:
+ * no tiene nada que ver con el bloqueo usuario-a-usuario de social-service.
+ *
+ * <p>Reglas acordadas por el equipo: MODERATOR y SUPERADMIN pueden suspender;
+ * un moderador solo puede actuar sobre usuarios regulares; un superadmin
+ * tambien sobre moderadores; nadie sobre su propia cuenta. Superadmin sobre
+ * otro superadmin no esta decidido y falla cerrado.
+ */
+@Service
+@RequiredArgsConstructor
+public class AdminUserService {
+
+    private final UserRepository userRepository;
+    private final UserService userService;
+
+    @Transactional
+    public User suspend(UUID actorId, UUID targetId, String reason) {
+        // El controller ya valida el motivo; esto es el backstop del servicio (CA.1).
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("El motivo del bloqueo es obligatorio");
+        }
+        User target = manageableTarget(actorId, targetId);
+        if (target.getStatus() == AccountStatus.SUSPENDED) {
+            // No se pisa el motivo ni el autor de la suspension vigente.
+            throw new AccountStatusConflictException("La cuenta ya está suspendida");
+        }
+
+        target.setSuspensionReason(HtmlUtils.htmlEscape(reason.trim()));
+        target.setSuspendedAt(Instant.now());
+        target.setSuspendedBy(actorId);
+        // changeAccountStatus revoca todas las sesiones y refresh tokens: con eso
+        // el access token vigente deja de validar en el request siguiente (CA.2).
+        userService.changeAccountStatus(targetId, AccountStatus.SUSPENDED);
+        return target;
+    }
+
+    private User manageableTarget(UUID actorId, UUID targetId) {
+        // Rol y estado actuales del actor, no los del JWT: falla cerrado si cambiaron.
+        User actor = userRepository.findById(actorId)
+                .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
+                .filter(user -> user.getRole() != Role.USER)
+                .orElseThrow(() -> new AdminActionForbiddenException("Se requiere rol administrativo"));
+        if (actorId.equals(targetId)) {
+            throw new AdminActionForbiddenException("No podés cambiar el estado de tu propia cuenta");
+        }
+
+        // Mismo lock que changeAccountStatus, tomado antes de chequear el estado.
+        User target = userRepository.findByIdForUpdate(targetId)
+                .filter(user -> user.getStatus() != AccountStatus.DELETED)
+                .orElseThrow(AdminTargetNotFoundException::new);
+        if (!canManage(actor.getRole(), target.getRole())) {
+            throw new AdminActionForbiddenException(actor.getRole() == Role.MODERATOR
+                    ? "Un moderador solo puede cambiar el estado de usuarios regulares"
+                    : "No se puede cambiar el estado de otro superadmin");
+        }
+        return target;
+    }
+
+    private boolean canManage(Role actor, Role target) {
+        return switch (target) {
+            case USER -> true;
+            case MODERATOR -> actor == Role.SUPERADMIN;
+            case SUPERADMIN -> false;
+        };
+    }
+}

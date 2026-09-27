@@ -1,6 +1,9 @@
 package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.exception.AccountLockedException;
+import com.udesax.identity_service.exception.AccountStatusConflictException;
+import com.udesax.identity_service.exception.AdminActionForbiddenException;
+import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
@@ -52,6 +55,26 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, String>> handleAdminAccessRequired(AdminAccessRequiredException exception) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(Map.of("error", "Acceso restringido a administradores"));
+    }
+
+    @ExceptionHandler(AdminActionForbiddenException.class)
+    ResponseEntity<Map<String, String>> handleAdminActionForbidden(AdminActionForbiddenException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", exception.getMessage()));
+    }
+
+    // 404 solo en rutas administrativas: UserNotFoundException sigue cayendo en
+    // el 400 generico para no habilitar enumeracion en los endpoints publicos.
+    @ExceptionHandler(AdminTargetNotFoundException.class)
+    ResponseEntity<Map<String, String>> handleAdminTargetNotFound(AdminTargetNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(AccountStatusConflictException.class)
+    ResponseEntity<Map<String, String>> handleAccountStatusConflict(AccountStatusConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", exception.getMessage()));
     }
 
     @ExceptionHandler(AccountSuspendedException.class)
