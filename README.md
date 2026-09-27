@@ -433,6 +433,38 @@ Este endpoint expone el contrato de backend de la historia de administradores; e
 ruteo exclusivo por API Gateway y la restricción de origen quedan a cargo de esa
 capa (ver issue de alineación de Gateway).
 
+### Bloqueo administrativo (#54/#162)
+
+Rutas bajo `/admin/users`, con Bearer de una cuenta `MODERATOR` o `SUPERADMIN`. El rol
+se lee de la base en cada request, no del JWT: sin token devuelve `401` y con rol
+`USER` devuelve `403`. El bloqueo se guarda como el estado `SUSPENDED`. No tiene
+relación con el bloqueo entre usuarios de social-service.
+
+- `GET /admin/users/lookup?q=`: búsqueda exacta por ID, email o handle (con o sin
+  `@`, sin distinguir mayúsculas). Incluye cuentas suspendidas, para poder
+  reactivarlas. Una cuenta inexistente o eliminada devuelve `404`, y `q` vacío
+  devuelve `400`.
+- `POST /admin/users/{id}/suspend` con `{ "reason": "..." }`: el motivo es
+  obligatorio (no puede estar en blanco) y admite hasta 500 caracteres; si no se
+  cumple, devuelve `400`. Se guardan el motivo, el autor (`suspendedBy`) y la
+  fecha (`suspendedAt`). La suspensión revoca todas las sesiones y los refresh
+  tokens, así que el access token vigente del usuario deja de validar en el
+  request siguiente, tanto en Identity como en `session-state` para el Gateway.
+  Suspender una cuenta ya suspendida devuelve `409` y conserva el motivo original.
+- `POST /admin/users/{id}/reactivate`: vuelve la cuenta a `ACTIVE` y limpia los
+  datos de la suspensión. Las sesiones revocadas no reviven: el usuario tiene que
+  volver a iniciar sesión. Reactivar una cuenta que no está suspendida devuelve `409`.
+
+Las tres rutas devuelven `{ id, username, email, displayName, role, status,
+suspensionReason, suspendedAt, suspendedBy }`.
+
+Quién puede actuar sobre quién (una violación devuelve `403`):
+
+| Actor \ Objetivo | `USER` | `MODERATOR` | `SUPERADMIN` | Propia cuenta |
+|---|---|---|---|---|
+| `MODERATOR` | ✅ | ❌ | ❌ | ❌ |
+| `SUPERADMIN` | ✅ | ✅ | ❌ (sin decidir, falla cerrado) | ❌ |
+
 Las imágenes se validan por su firma binaria y se transfieren al storage mediante
 streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
 producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
