@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.udesax.identity_service.dto.BlockedIdsResponse;
 import com.udesax.identity_service.dto.UserSearchPage;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
@@ -22,7 +24,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -139,6 +145,27 @@ class UserSearchServiceTest {
 
     assertThatThrownBy(() -> service.search(viewer, "ana", null))
         .isInstanceOf(ResponseStatusException.class);
+    verifyNoInteractions(users);
+  }
+
+  @Test
+  void doesNotSearchWithATruncatedBlockSet() {
+    // Regresion del P1 de review: con el cliente real, una respuesta de social
+    // con truncated=true no puede llegar a ejecutar la busqueda con el set
+    // parcial. Se usa el SocialBlockClient real (no el mock) para que el test
+    // cubra el cableado cliente -> servicio y no solo cada mitad por separado.
+    RestTemplate rest = mock(RestTemplate.class);
+    SocialBlockClient realSocial = new SocialBlockClient(rest);
+    ReflectionTestUtils.setField(realSocial, "socialServiceBaseUrl", "http://social:8001");
+    ReflectionTestUtils.setField(realSocial, "internalApiKey", "test-key");
+    when(rest.exchange(any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+        .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(List.of(UUID.randomUUID()), true)));
+    UserSearchService withRealSocial = new UserSearchService(users, realSocial);
+
+    assertThatThrownBy(() -> withRealSocial.search(UUID.randomUUID(), "ana", null))
+        .isInstanceOfSatisfying(
+            ResponseStatusException.class,
+            exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     verifyNoInteractions(users);
   }
 

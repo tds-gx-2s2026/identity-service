@@ -110,22 +110,26 @@ class SocialBlockClientTest {
     }
 
     @Test
-    void returnsIdsAndWarnsWhenTruncated() {
+    void failsClosedAndWarnsWhenTruncated() {
         UUID viewer = UUID.randomUUID();
         UUID blocked = UUID.randomUUID();
         when(restTemplate.exchange(
                         any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
                 .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(List.of(blocked), true)));
 
-        // Por encima del tope de social el filtrado es best-effort y el warn es
-        // la unica senal de que eso paso: si no se afirma, el nombre del test
-        // promete algo que no verifica.
+        // Con truncated=true sabemos que faltan bloqueos: filtrar con el set
+        // parcial dejaria ver a los bloqueados mas viejos. El warn se afirma
+        // porque es la unica senal operativa de por que ese viewer recibe 503.
         Logger logger = (Logger) LoggerFactory.getLogger(SocialBlockClient.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);
         try {
-            assertThat(client.blockedIdsFor(viewer)).containsExactly(blocked);
+            assertThatThrownBy(() -> client.blockedIdsFor(viewer))
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            exception -> assertThat(exception.getStatusCode())
+                                    .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
         } finally {
             logger.detachAppender(appender);
             appender.stop();

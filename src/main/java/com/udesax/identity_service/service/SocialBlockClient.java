@@ -77,9 +77,11 @@ public class SocialBlockClient {
         }
 
         if (response.getBody().truncated()) {
-            // El cap de social es de 1000 ids: seguimos usando lo que llego
-            // (mejor esfuerzo) en vez de fallar la busqueda por esto.
-            log.warn("blocked-ids truncado para viewer {}: el filtrado sera best-effort", viewerId);
+            // El cap de social es de 1000 ids: con truncated=true sabemos que
+            // faltan bloqueos, y filtrar con el set parcial dejaria ver a los
+            // bloqueados mas viejos. Mismo criterio que social caido: 503.
+            log.warn("blocked-ids truncado para viewer {}: la busqueda falla cerrada", viewerId);
+            throw unavailable(null);
         }
         return response.getBody().blockedIds();
     }

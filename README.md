@@ -481,11 +481,10 @@ configurado en social-service.
 
 **Límite conocido:** social corta la respuesta de `blocked-ids` en los 1000
 bloqueos más recientes (ordenados por fecha de creación descendente) y marca
-`truncated`. Por encima de ese tope identity registra un `WARN` y filtra con
-los ids que recibió en vez de fallar la búsqueda, así que un usuario con más
-de 1000 bloqueos **puede ver en los resultados a los que bloqueó primero**: en
-ese tramo el filtrado falla abierto, no cerrado. Subir el tope es cambiar una
-constante en cada servicio.
+`truncated`. Como un set incompleto no garantiza la exclusión, identity
+registra un `WARN` y la búsqueda también **falla cerrada** con `503`: un
+usuario con más de 1000 bloqueos (en cualquier dirección) no puede buscar
+usuarios. Subir el tope es cambiar `MAX_BLOCKED_IDS` en social-service.
 
 ## Consulta privada de estado (#192/#202)
 
