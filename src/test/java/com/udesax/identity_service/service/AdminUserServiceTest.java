@@ -6,6 +6,7 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.exception.InvalidAdminLookupException;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -219,6 +220,66 @@ class AdminUserServiceTest {
         service.reactivate(superadmin.getId(), target.getId());
 
         verify(userService).changeAccountStatus(target.getId(), AccountStatus.ACTIVE);
+    }
+
+    // --- busqueda exacta ---
+
+    @Test
+    void buscaPorId() {
+        User target = user(Role.USER, AccountStatus.ACTIVE);
+        when(userRepository.findById(target.getId())).thenReturn(Optional.of(target));
+
+        assertThat(service.lookup(target.getId().toString())).isSameAs(target);
+    }
+
+    @Test
+    void buscaPorEmailSinDistinguirMayusculas() {
+        User target = user(Role.USER, AccountStatus.ACTIVE);
+        when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.of(target));
+
+        assertThat(service.lookup("  Ana@UdeSA.edu.ar ")).isSameAs(target);
+    }
+
+    @Test
+    void buscaPorHandleConOSinArroba() {
+        User target = user(Role.USER, AccountStatus.ACTIVE);
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(target));
+
+        assertThat(service.lookup("@Ana")).isSameAs(target);
+        assertThat(service.lookup("ana")).isSameAs(target);
+    }
+
+    @Test
+    void laBusquedaDevuelveCuentasSuspendidasParaPoderReactivarlas() {
+        User target = user(Role.USER, AccountStatus.SUSPENDED);
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(target));
+
+        assertThat(service.lookup("@ana")).isSameAs(target);
+    }
+
+    @Test
+    void laBusquedaNoDevuelveCuentasEliminadas() {
+        User target = user(Role.USER, AccountStatus.DELETED);
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(target));
+
+        assertThatThrownBy(() -> service.lookup("@ana"))
+                .isInstanceOf(AdminTargetNotFoundException.class);
+    }
+
+    @Test
+    void laBusquedaSinCoincidenciaDevuelveNoEncontrado() {
+        when(userRepository.findByUsernameNormalized("@nadie")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.lookup("@nadie"))
+                .isInstanceOf(AdminTargetNotFoundException.class);
+    }
+
+    @Test
+    void laBusquedaVaciaEsInvalida() {
+        assertThatThrownBy(() -> service.lookup("  "))
+                .isInstanceOf(InvalidAdminLookupException.class);
+        assertThatThrownBy(() -> service.lookup(null))
+                .isInstanceOf(InvalidAdminLookupException.class);
     }
 
     private void assertForbiddenSuspension(Role actorRole, Role targetRole) {

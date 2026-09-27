@@ -7,6 +7,7 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.exception.InvalidAdminLookupException;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AccessTokenValidationService;
 import com.udesax.identity_service.service.AdminUserService;
@@ -28,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -61,6 +63,8 @@ class AdminUserControllerTest {
 
         suspend("{\"reason\":\"Spam\"}").andExpect(status().isForbidden());
         mvc.perform(post("/admin/users/{id}/reactivate", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/users/lookup").param("q", "@ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(adminUserService);
     }
@@ -147,6 +151,32 @@ class AdminUserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.suspensionReason").doesNotExist());
+    }
+
+    @Test
+    void busquedaExactaDevuelveElUsuarioConSuEstado() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.lookup("@ana")).thenReturn(target(AccountStatus.ACTIVE));
+
+        mvc.perform(get("/admin/users/lookup").param("q", "@ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(TARGET_ID.toString()))
+                .andExpect(jsonPath("$.username").value("@ana"))
+                .andExpect(jsonPath("$.email").value("ana@udesa.edu.ar"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    void busquedaSinCoincidenciaDevuelve404YVaciaDevuelve400() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.lookup("@nadie")).thenThrow(new AdminTargetNotFoundException());
+        when(adminUserService.lookup("")).thenThrow(new InvalidAdminLookupException());
+
+        mvc.perform(get("/admin/users/lookup").param("q", "@nadie").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/admin/users/lookup").param("q", "").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isBadRequest());
     }
 
     private ResultActions suspend(String body) throws Exception {

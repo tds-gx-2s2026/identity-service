@@ -16,6 +16,11 @@ import java.util.UUID;
 public class AdminUserController {
     private final AdminUserService adminUserService;
 
+    @GetMapping("/lookup")
+    public AdminUserResponse lookup(@RequestParam("q") String query) {
+        return AdminUserResponse.from(adminUserService.lookup(query));
+    }
+
     @PostMapping("/{id}/suspend")
     public AdminUserResponse suspend(@PathVariable UUID id, @Valid @RequestBody SuspendUserRequest request,
             Authentication authentication) {

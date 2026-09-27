@@ -6,6 +6,7 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.exception.InvalidAdminLookupException;
 import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -66,6 +68,43 @@ public class AdminUserService {
         // Las sesiones revocadas al suspender no reviven: el usuario vuelve a loguearse.
         userService.changeAccountStatus(targetId, AccountStatus.ACTIVE);
         return target;
+    }
+
+    /**
+     * Busqueda exacta por ID, email o handle (con o sin "@"), sin el buscador
+     * agregado de #53. Devuelve cuentas suspendidas para poder reactivarlas.
+     */
+    @Transactional(readOnly = true)
+    public User lookup(String query) {
+        if (query == null || query.isBlank()) {
+            throw new InvalidAdminLookupException();
+        }
+        String normalized = query.trim().toLowerCase();
+        return find(normalized)
+                .filter(user -> user.getStatus() != AccountStatus.DELETED)
+                .orElseThrow(AdminTargetNotFoundException::new);
+    }
+
+    private Optional<User> find(String normalized) {
+        Optional<UUID> id = parseUuid(normalized);
+        if (id.isPresent()) {
+            return userRepository.findById(id.get());
+        }
+        if (normalized.startsWith("@")) {
+            return userRepository.findByUsernameNormalized(normalized);
+        }
+        if (normalized.contains("@")) {
+            return userRepository.findByEmail(normalized);
+        }
+        return userRepository.findByUsernameNormalized("@" + normalized);
+    }
+
+    private Optional<UUID> parseUuid(String value) {
+        try {
+            return Optional.of(UUID.fromString(value));
+        } catch (IllegalArgumentException notAnId) {
+            return Optional.empty();
+        }
     }
 
     private User manageableTarget(UUID actorId, UUID targetId) {

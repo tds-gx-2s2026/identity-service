@@ -146,6 +146,20 @@ class AdminSuspensionIntegrationTest {
         assertThat(userRepository.findById(student.getId()).orElseThrow().getSuspensionReason()).isNull();
     }
 
+    @Test
+    void laBusquedaExactaEncuentraPorHandleYEmail() throws Exception {
+        String adminToken = login("/auth/admin/login", moderator)[0];
+
+        mvc.perform(get("/admin/users/lookup").param("q", "@ANA")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(student.getId().toString()));
+        mvc.perform(get("/admin/users/lookup").param("q", "ana@udesa.edu.ar")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(student.getId().toString()));
+    }
+
     private String[] login(String path, User user) throws Exception {
         String body = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(credentials(user)))
                 .andExpect(status().isOk())
