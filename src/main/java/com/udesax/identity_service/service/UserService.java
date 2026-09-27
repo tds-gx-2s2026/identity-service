@@ -162,13 +162,17 @@ public class UserService {
     @Transactional
     public User updatePrivacy(UUID userId, UpdatePrivacyRequest request) {
         User user = activeUser(userId);
-        boolean wasPrivate = user.isPrivate();
         boolean nowPrivate = request.isPrivate();
 
         user.setPrivate(nowPrivate);
         User saved = userRepository.save(user);
 
-        if (wasPrivate && !nowPrivate) {
+        // Se propaga siempre que la cuenta quede publica, no solo en la
+        // transicion privada -> publica: si la llamada post-commit falla, la
+        // privacidad ya quedo persistida y el reintento del cliente llega con
+        // la cuenta publica. Social acepta los pendientes de forma idempotente,
+        // asi que repetirla con nada pendiente no cambia nada.
+        if (!nowPrivate) {
             // Despues del commit, no dentro de la transaccion. El RestTemplate
             // compartido tiene read timeout: si social ya acepto los follows y
             // commiteo, pero la respuesta tarda mas que el timeout, el

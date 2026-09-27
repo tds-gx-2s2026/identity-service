@@ -306,6 +306,29 @@ class UserServiceTest {
     }
 
     @Test
+    void alReintentarPonerPublicaUnaCuentaYaPublica_seVuelvenAAceptarLosFollows() {
+        // Review de #42: si la llamada post-commit a social falla, isPrivate=false
+        // ya quedo persistido. El reintento del cliente llega con la cuenta ya
+        // publica; si solo se propagara en la transicion privada -> publica, los
+        // pendientes quedarian sin aceptar para siempre. Social acepta de forma
+        // idempotente, asi que repetir la llamada es seguro.
+        UUID userId = UUID.randomUUID();
+        User user = user(userId, AccountStatus.ACTIVE);
+        user.setPrivate(false);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        ReflectionTestUtils.setField(userService, "socialServiceBaseUrl", "http://social-service");
+        ReflectionTestUtils.setField(userService, "internalApiKey", "service-secret");
+
+        userService.updatePrivacy(userId, new UpdatePrivacyRequest(false));
+
+        verify(restTemplate).postForEntity(
+                eq("http://social-service/internal/users/" + userId + "/accept-pending-follows"),
+                any(HttpEntity.class),
+                eq(Void.class));
+    }
+
+    @Test
     void alPasarDePublicaAPrivada_noSeAceptanFollowsPendientes() {
         UUID userId = UUID.randomUUID();
         User user = user(userId, AccountStatus.ACTIVE);
