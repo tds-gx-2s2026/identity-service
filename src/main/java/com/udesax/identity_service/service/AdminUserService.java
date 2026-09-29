@@ -6,6 +6,7 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.exception.InvalidAdminLookupException;
 import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,6 +32,11 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class AdminUserService {
+
+    private static final List<AccountStatus> EXPORTABLE_STATUSES =
+            List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED);
+    // Largo maximo de un email (columna users.email).
+    private static final int MAX_EXPORT_QUERY_LENGTH = 320;
 
     private final UserRepository userRepository;
     private final UserService userService;
@@ -82,6 +90,44 @@ public class AdminUserService {
         return find(normalized)
                 .filter(user -> user.getStatus() != AccountStatus.DELETED)
                 .orElseThrow(AdminTargetNotFoundException::new);
+    }
+
+    /**
+     * Exportacion CSV (#57/#169), exclusiva de SUPERADMIN. Filtro opcional por
+     * texto (parcial, sin mayusculas, sobre email o handle) y por estado ACTIVE
+     * o SUSPENDED. Las cuentas eliminadas nunca se exportan: el usuario pidio
+     * borrar su informacion (E.1 H4).
+     */
+    @Transactional(readOnly = true)
+    public List<User> export(UUID actorId, String query, String status) {
+        // Rol y estado actuales del actor, no los del JWT: falla cerrado.
+        userRepository.findById(actorId)
+                .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
+                .filter(user -> user.getRole() == Role.SUPERADMIN)
+                .orElseThrow(() -> new AdminActionForbiddenException("La exportación es exclusiva de superadmin"));
+        return userRepository.findForAdminExport(exportStatuses(status), exportPattern(query));
+    }
+
+    private List<AccountStatus> exportStatuses(String status) {
+        if (status == null || status.isBlank()) {
+            return EXPORTABLE_STATUSES;
+        }
+        return EXPORTABLE_STATUSES.stream()
+                .filter(candidate -> candidate.name().equalsIgnoreCase(status.trim()))
+                .map(List::of)
+                .findFirst()
+                .orElseThrow(InvalidAdminExportFilterException::new);
+    }
+
+    private String exportPattern(String query) {
+        if (query == null || query.isBlank()) {
+            return "%";
+        }
+        String normalized = query.trim().toLowerCase(Locale.ROOT);
+        if (normalized.length() > MAX_EXPORT_QUERY_LENGTH) {
+            throw new InvalidAdminExportFilterException();
+        }
+        return "%" + SearchQuery.escapeLike(normalized) + "%";
     }
 
     private Optional<User> find(String normalized) {
