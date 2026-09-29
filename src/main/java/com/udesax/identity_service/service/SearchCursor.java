@@ -37,7 +37,7 @@ public final class SearchCursor {
       }
       return offset;
     } catch (IllegalArgumentException e) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid search cursor");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cursor de búsqueda inválido");
     }
   }
 }

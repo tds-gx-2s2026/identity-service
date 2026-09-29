@@ -13,11 +13,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.TransactionException;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -84,6 +86,25 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, String>> handlePersistenceUnavailable(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "Servicio de identidad no disponible"));
+    }
+
+    // ResponseStatusException extends RuntimeException: sin este handler mas
+    // especifico, el catch-all de abajo lo capturaba primero y aplanaba
+    // cualquier status (por ejemplo el 503 de fail-closed ante social caido)
+    // a 400, ocultando al cliente que el problema es una dependencia caida y
+    // no un pedido malformado. Spring despacha al handler mas especifico, asi
+    // que este toma precedencia sin importar el orden de declaracion.
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Map<String, String>> handleResponseStatus(ResponseStatusException exception) {
+        // getReason() es nullable (el constructor de un solo argumento no lo
+        // pide) y Map.of tira NPE ante un valor nulo, lo que convertiria un
+        // 404 limpio en un 500 nacido dentro del propio handler. Hoy los tres
+        // puntos que tiran ResponseStatusException pasan un reason explicito,
+        // asi que el fallback es defensivo, no camino real.
+        return ResponseEntity.status(exception.getStatusCode())
+                .body(Map.of(
+                        "error",
+                        Objects.requireNonNullElse(exception.getReason(), "Error en la solicitud")));
     }
 
     @ExceptionHandler(RuntimeException.class)
