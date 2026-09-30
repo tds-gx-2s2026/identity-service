@@ -32,6 +32,10 @@ services:
       DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-2}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-prod-please-use-a-32byte-minimum-secret-key-0123456789}
       INTERNAL_API_KEY: "${INTERNAL_API_KEY:-}"
+      # Dentro del contenedor, localhost es el contenedor mismo: sin esta
+      # variable el default de application.properties (http://localhost:8001)
+      # no alcanza a social y toda busqueda falla cerrada con 503. Mismo
+      # criterio que MAIL_HOST para alcanzar un servicio del host.
       SOCIAL_SERVICE_URL: ${SOCIAL_SERVICE_URL:-http://host.docker.internal:8001}
       POST_SERVICE_URL: ${POST_SERVICE_URL:-http://host.docker.internal:3000}
       HTTP_CLIENT_CONNECT_TIMEOUT_MS: ${HTTP_CLIENT_CONNECT_TIMEOUT_MS:-1000}

@@ -99,6 +99,15 @@ public class User {
     @Column(name = "is_private", nullable = false)
     private boolean isPrivate = false;
 
+    @Column(name = "suspension_reason", columnDefinition = "TEXT")
+    private String suspensionReason;
+
+    @Column(name = "suspended_at")
+    private Instant suspendedAt;
+
+    @Column(name = "suspended_by")
+    private UUID suspendedBy;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 

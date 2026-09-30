@@ -41,12 +41,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * case-insensitive, rankeada (exact handle -> prefix handle -> prefix name
      * -> contains) y paginada por offset. Los patrones LIKE llegan ya escapados
      * (ESCAPE '\'); `exactHandle` es igualdad exacta.
+     *
+     * <p>`blockedIds` excluye los bloqueos del viewer antes del LIMIT, para que
+     * la página siga devolviendo 20 resultados tras el filtrado. Nunca puede
+     * llegar vacía: SQL no admite NOT IN (), así que el llamante agrega un UUID
+     * centinela que no puede pertenecer a ningún usuario.
      */
     @Query(
             value =
                     """
                     SELECT u.* FROM users u
                     WHERE u.status = 'ACTIVE'
+                      AND u.id NOT IN (:blockedIds)
                       AND ( u.username_normalized LIKE :contains ESCAPE '\\'
                             OR LOWER(u.display_name) LIKE :contains ESCAPE '\\' )
                     ORDER BY
@@ -65,6 +71,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("exactHandle") String exactHandle,
             @Param("prefixHandle") String prefixHandle,
             @Param("prefixName") String prefixName,
+            @Param("blockedIds") List<UUID> blockedIds,
             @Param("limit") int limit,
             @Param("offset") int offset);
 

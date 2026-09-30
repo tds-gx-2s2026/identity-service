@@ -179,8 +179,15 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(8);
+        assertThat(appliedMigrations).isEqualTo(9);
         assertThat(usersTable).isEqualTo(1);
+
+        Integer suspensionColumns = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'users' "
+                        + "AND column_name IN ('suspension_reason', 'suspended_at', 'suspended_by')",
+                Integer.class);
+        assertThat(suspensionColumns).isEqualTo(3);
 
         Integer authSessionsTable = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.tables "

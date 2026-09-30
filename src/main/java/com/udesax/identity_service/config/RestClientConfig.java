@@ -10,6 +10,11 @@ import org.springframework.web.client.RestTemplate;
 @Configuration
 public class RestClientConfig {
 
+    /**
+     * RestTemplate con timeouts acotados. El default de Spring es "sin timeout":
+     * un social-service colgado dejaria el hilo de la request esperando para
+     * siempre, y el filtrado de busqueda no podria fallar cerrado con 503.
+     */
     @Bean
     public RestTemplate restTemplate(
             @Value("${app.http-client.connect-timeout-ms:1000}") long connectTimeoutMs,

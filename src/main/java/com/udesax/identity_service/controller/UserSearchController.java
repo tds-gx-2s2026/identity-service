@@ -2,6 +2,7 @@ package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.dto.UserSearchPage;
 import com.udesax.identity_service.service.UserSearchService;
+import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,9 +21,15 @@ public class UserSearchController {
 
   @GetMapping("/search")
   public UserSearchPage search(
-      Authentication authentication, // enforces auth; viewer unused until block filtering (deferred)
+      Authentication authentication,
       @RequestParam("q") String q,
       @RequestParam(value = "cursor", required = false) String cursor) {
-    return userSearchService.search(q, cursor);
+    // El viewer sale del principal autenticado, nunca de un parametro: si el
+    // cliente lo eligiera, podria ver los resultados sin sus propios bloqueos.
+    // JwtAuthenticationFilter deja el UUID de AuthenticatedSession.sub() como
+    // principal (mismo patron que UserController.userId), asi que el cast es
+    // directo y evita el ida y vuelta por String de getName()/fromString.
+    UUID viewerId = (UUID) authentication.getPrincipal();
+    return userSearchService.search(viewerId, q, cursor);
   }
 }
