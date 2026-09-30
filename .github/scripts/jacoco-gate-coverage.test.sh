@@ -21,23 +21,25 @@ check() { # check <descripción> <esperado> <comando...>
   fi
 }
 
-header=GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED
+header=GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
 pkg=com.udesax.identity_service
-# Solo cuentan UserService (10/90) y dtox.Report (30/70): 160 de 200 = 80.00.
-# Cada fila excluida tiene 0 instrucciones cubiertas, así que si alguna
-# exclusión se pierde el número baja.
+# Mismas 13 columnas que el reporte real. Solo cuentan UserService (10/90) y
+# dtox.Report (30/70): 160 de 200 instrucciones = 80.00. Cada fila excluida
+# tiene 0 instrucciones cubiertas, así que si alguna exclusión se pierde el
+# número baja. Branches (50.00), lines (40.00), complexity (60.00) y methods
+# (90.00) dan otros números, así que sumar otra columna también se detecta.
 cat >"$tmp/jacoco.csv" <<CSV
 $header
-identity-service,$pkg.service,UserService,10,90,0,0
-identity-service,$pkg.dtox,Report,30,70,0,0
-identity-service,$pkg.dto,LoginRequest,50,0,0,0
-identity-service,$pkg.dto.admin,SuspendRequest,50,0,0,0
-identity-service,$pkg.controller,UserController,50,0,0,0
-identity-service,$pkg.controller.admin,AdminUserController,50,0,0,0
-identity-service,$pkg,IdentityServiceApplication,50,0,0,0
-identity-service,$pkg.service,LocalImageStorage,50,0,0,0
-identity-service,$pkg.service,LocalImageStorage.new Runnable() {...},50,0,0,0
-identity-service,$pkg.service,SmtpVerificationEmailSender,50,0,0,0
+identity-service,$pkg.service,UserService,10,90,5,5,3,7,4,6,1,9
+identity-service,$pkg.dtox,Report,30,70,5,5,9,1,4,6,1,9
+identity-service,$pkg.dto,LoginRequest,50,0,0,0,0,0,0,0,0,0
+identity-service,$pkg.dto.admin,SuspendRequest,50,0,0,0,0,0,0,0,0,0
+identity-service,$pkg.controller,UserController,50,0,0,0,0,0,0,0,0,0
+identity-service,$pkg.controller.admin,AdminUserController,50,0,0,0,0,0,0,0,0,0
+identity-service,$pkg,IdentityServiceApplication,50,0,0,0,0,0,0,0,0,0
+identity-service,$pkg.service,LocalImageStorage,50,0,0,0,0,0,0,0,0,0
+identity-service,$pkg.service,LocalImageStorage.new Runnable() {...},50,0,0,0,0,0,0,0,0,0
+identity-service,$pkg.service,SmtpVerificationEmailSender,50,0,0,0,0,0,0,0,0,0
 CSV
 check "aplica las exclusiones de jacoco:check" 80.00 "$script" "$tmp/jacoco.csv"
 
