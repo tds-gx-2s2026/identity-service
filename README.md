@@ -370,11 +370,12 @@ disponibles como artifacts de la corrida **incluso cuando el pipeline falla**.
 
 En cada push a `main` que pasa el gate, un tercer job, **Coverage badge**,
 publica en la rama `badges` el badge del principio de este README. Muestra el
-número del gate: instrucciones cubiertas de la lógica de negocio, con las
-mismas exclusiones que `jacoco:check`, calculadas por
-`.github/scripts/jacoco-gate-coverage.sh`, igual que el resumen del job.
-Es el único job con permiso de escritura, y los PRs no actualizan el badge
-(udesa-x#220).
+número del gate, el mismo que imprime el resumen del job: instrucciones
+cubiertas de la lógica de negocio, con las mismas exclusiones que
+`jacoco:check`. Lo calcula `.github/scripts/jacoco-gate-coverage.sh`. Es el
+único job con permiso de escritura, y los PRs no actualizan el badge
+(udesa-x#220). Los scripts del badge tienen tests (`.github/scripts/*.test.sh`)
+que corren en el job unit de cada PR.
 
 `main` debe configurarse con proteccion de rama exigiendo que ambos checks
 —*Unit tests + coverage gate* e *Integration tests*— pasen antes de poder
