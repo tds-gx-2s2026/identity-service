@@ -79,17 +79,10 @@ jobs:
             echo ""
             if [ -f target/site/jacoco/jacoco.csv ]; then
               # Numero del GATE: cobertura de instrucciones sobre la logica de
-              # negocio, aplicando las MISMAS exclusiones que jacoco:check
-              # (bootstrap, dto, controllers, adapters de I/O). Debe ser >=85%.
-              awk -F, '
-                NR>1 {
-                  pkg=$2; cls=$3;
-                  if (pkg ~ /\.dto$/ || pkg ~ /\.controller$/) next;
-                  if (cls=="IdentityServiceApplication") next;
-                  if (cls ~ /^LocalImageStorage/ || cls ~ /^Smtp/) next;
-                  m+=$4; c+=$5;
-                } END {printf "**Gate — cobertura de logica de negocio: %.1f%%** (minimo exigido: 85%%)\n", 100*c/(c+m)}
-              ' target/site/jacoco/jacoco.csv
+              # negocio, con las MISMAS exclusiones que jacoco:check. El badge
+              # del README usa el mismo script. Debe ser >=85%.
+              gate=$(.github/scripts/jacoco-gate-coverage.sh target/site/jacoco/jacoco.csv)
+              echo "**Gate — cobertura de logica de negocio: ${gate}%** (minimo exigido: 85%)"
               echo ""
               # Numero informativo: todas las clases, incluye los edges excluidos
               # del gate (por eso es mas bajo; no es el numero que se exige).
@@ -98,6 +91,39 @@ jobs:
               echo "No se genero el reporte de cobertura (el build fallo antes)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Badge de cobertura del README (udesa-x#220). Solo en push a main y solo si
+  # el gate paso: publica en la rama `badges` el mismo numero del gate. Es el
+  # unico job con permiso de escritura; los PRs no tocan el badge.
+  # ---------------------------------------------------------------------------
+  coverage-badge:
+    name: Coverage badge
+    needs: unit
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # El script compara el commit medido con el que ya muestra el badge.
+          fetch-depth: 0
+
+      - name: Download coverage report
+        uses: actions/download-artifact@v4
+        with:
+          name: jacoco-coverage
+          path: ${{ runner.temp }}/jacoco
+
+      - name: Publish badge to the badges branch
+        run: |
+          gate=$(.github/scripts/jacoco-gate-coverage.sh "$RUNNER_TEMP/jacoco/jacoco.csv")
+          .github/scripts/coverage-badge.sh publish "$gate"
 
   # ---------------------------------------------------------------------------
   # Job 2: lane de INTEGRACION (Failsafe contra un PostgreSQL real).
