@@ -41,6 +41,12 @@ jobs:
       - name: Run unit lane (containerized)
         run: docker compose run --rm unit-tests
 
+      # Scripts del badge de cobertura (udesa-x#220): corren en el runner, sin red.
+      - name: Test badge scripts
+        run: |
+          .github/scripts/coverage-badge.test.sh
+          .github/scripts/jacoco-gate-coverage.test.sh
+
       # Gate de cobertura de PARCHE (solo en PRs): exige que las lineas que el PR
       # cambia esten cubiertas por tests. Es ADITIVO al piso fijo de 85% de
       # jacoco:check y al resumen csv; ataca el hueco donde una feature nueva baja
