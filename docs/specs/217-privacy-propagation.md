@@ -23,7 +23,7 @@ sin aceptar solicitudes que no corresponden.
 |---|---|---|
 | D1 | Ante una falla de Social, `PATCH /users/me/privacy` responde `200` con el perfil persistido (`isPrivate=false`). El contrato público no cambia. | 202 o un campo nuevo; 5xx con el cambio ya persistido |
 | D2 | Un orquestador no transaccional, en un bean aparte, llama primero al método transaccional y, cuando este retorna, a la propagación. El controller llama al orquestador (mismo patrón que `AccountDeletionService`). | `TransactionSynchronization.afterCommit`; última línea dentro del método transaccional |
-| D3 | Lo pendiente se persiste en la columna `users.pending_follows_sync_requested_at` (migración V8). Se setea en la misma transacción que `is_private=false` y se limpia en una transacción propia cuando Social responde 2xx. | tabla outbox genérica; reintento en memoria |
+| D3 | Lo pendiente se persiste en la columna `users.pending_follows_sync_requested_at` (migración V9). Se setea en la misma transacción que `is_private=false` y se limpia en una transacción propia cuando Social responde 2xx. | tabla outbox genérica; reintento en memoria |
 | D4 | Hay un scheduler hermano nuevo, con `app.privacy.reconcile-enabled` y `app.privacy.reconcile-interval-ms` (60000 por defecto). | generalizar el scheduler de bajas |
 | D5 | Invariantes contra reintentos viejos (§3.2). La carrera residual se acepta y se documenta (§6). | bloquear la fila durante la llamada remota |
 | D6 | #217 es dueño del arreglo. identity#37 queda como "Relacionado" y no se cierra desde este PR. | rebasear sobre #42 |
@@ -65,7 +65,7 @@ sin aceptar solicitudes que no corresponden.
 
 ### 3.3 Alcance
 
-Dentro: identity-service (servicio, controller, migración V8, repositorio, scheduler, tests,
+Dentro: identity-service (servicio, controller, migración V9, repositorio, scheduler, tests,
 `pom.xml`, `docker-compose.yml`, `application.properties`, `.env.sample`, README).
 
 Fuera:
@@ -83,7 +83,7 @@ Fuera:
 Paquete base: `com.udesax.identity_service`. La guía nombra clases y firmas para no dejar
 decisiones abiertas. Si se desvía, debe preservar los requisitos de §3.
 
-### 4.1 Migración `src/main/resources/db/migration/V8__add_pending_follows_sync.sql`
+### 4.1 Migración `src/main/resources/db/migration/V9__add_pending_follows_sync.sql`
 
 ```sql
 -- Marca de aceptación pendiente de follows en social-service tras pasar la cuenta a pública.
@@ -280,7 +280,7 @@ public class PrivacyReconciliationScheduler {
 - **Escrituras concurrentes con una instantánea vieja del usuario.** Sin `@DynamicUpdate`, Hibernate reescribía todas las columnas de `users`. Una escritura concurrente sobre otro campo (por ejemplo, subir el avatar) que había leído el usuario antes de un `PATCH {"isPrivate":true}` volvía a dejar `is_private=false` y la marca vieja al commitear, y el barrido aceptaba solicitudes con la cuenta privada. `User` usa `@DynamicUpdate`, así que cada `UPDATE` escribe sólo las columnas modificadas. Un `PATCH` de pública a pública ya no reescribe la marca. Regresión cubierta por `PrivacyConcurrentWriteIntegrationTest`.
 - **Social caído por mucho tiempo:** hay un `WARN` por cuenta pendiente en cada ciclo (igual que
   en #9).
-- **Rollback:** los cambios son aditivos. Revertir el código deja la columna V8 inerte (no se
+- **Rollback:** los cambios son aditivos. Revertir el código deja la columna V9 inerte (no se
   edita ni se borra la migración aplicada).
 
 ## 7. Criterios de aceptación
