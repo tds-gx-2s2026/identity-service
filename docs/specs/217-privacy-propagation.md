@@ -73,8 +73,9 @@ Fuera:
   `{"accepted": 0}`);
 - la divergencia inversa (Social commiteó pero Identity perdió la respuesta): ahora queda
   cubierta sólo porque el reintento es idempotente;
-- backfill: el bug actual revierte a privada, así que no existen filas públicas con aceptación
-  pendiente;
+- backfill: con #42 (ya en `main`), una falla de Social después del commit deja la cuenta
+  pública sin marca. Esa versión no llegó a un ambiente desplegado: identity-service todavía no
+  tiene deploy desde `main` (#39 y #49 siguen abiertos). Por eso no hay filas que migrar;
 - cambios de contrato hacia mobile;
 - el filtrado de bloqueados de #198.
 
@@ -88,7 +89,7 @@ decisiones abiertas. Si se desvía, debe preservar los requisitos de §3.
 ```sql
 -- Marca de aceptación pendiente de follows en social-service tras pasar la cuenta a pública.
 -- No NULL = Social todavía no confirmó con 2xx; el barrido de reconciliación la reintenta.
--- Sin backfill: antes de esta versión una falla de Social revertía el cambio a público.
+-- Sin backfill: la versión anterior (#42) no llegó a un ambiente desplegado (spec 217, §3.3).
 ALTER TABLE users ADD COLUMN pending_follows_sync_requested_at TIMESTAMP WITH TIME ZONE;
 
 -- Índice parcial para el barrido (mismo estilo que idx_users_deletion_reconcile en V7).
@@ -257,16 +258,22 @@ public class PrivacyReconciliationScheduler {
 
 ## 5. Coordinación
 
-- **identity-service#42** (`feat/198-filtrar-bloqueados-busqueda`, Sprint 6, con cambios
-  pedidos) contiene el commit `c2c00cc`. Ese commit mueve `acceptPendingFollows` a
-  `TransactionSynchronization.afterCommit` dentro de `UserService.updatePrivacy` y agrega el test
-  `UserServiceTest.alPasarDePrivadaAPublica_seAceptanLosFollowsDespuesDelCommit`. **Eso contradice
-  este spec** (D2): una falla en `afterCommit` sigue llegando al cliente con la privacidad ya
-  confirmada, y no hay reintento. También hay un conflicto trivial en `RestClientConfig.java`
-  (#42 agrega un Javadoc sobre código idéntico).
-- **Quien mergee segundo** debe resolver el conflicto conservando el diseño de este spec: sin
-  `afterCommit` ni llamada HTTP en `UserService`, y sin el test de `afterCommit`. Este PR no
-  modifica #42.
+- **identity-service#42** ya está en `main` con dos commits sobre `updatePrivacy`:
+  - `c2c00cc` llama a Social en `TransactionSynchronization.afterCommit`.
+  - `f198c0a` repite esa llamada en cada `PATCH {"isPrivate": false}`, aunque la cuenta ya sea
+    pública, para que el cliente pueda reintentar.
+
+  Ese enfoque contradice D2: una falla después del commit no deja rastro y sólo se recupera si el
+  cliente reintenta.
+- Al mergear `main` en esta rama se conserva el diseño de este spec. `UserService` no hace
+  llamadas HTTP y se quitan los tests de #42
+  (`alPasarDePrivadaAPublica_seAceptanLosFollowsDespuesDelCommit` y
+  `alReintentarPonerPublicaUnaCuentaYaPublica_seVuelvenAAceptarLosFollows`).
+- El caso de `f198c0a` queda cubierto sin depender del cliente:
+  - mientras Social no confirme, la marca sigue puesta y el barrido reintenta (R4);
+  - un `PATCH` público repetido con la marca puesta reintenta en el momento (R6, `U-CS1`);
+  - con la marca limpia, Social ya confirmó y no se vuelve a llamar.
+- #48 (bloqueo administrativo) tomó `V8`, así que la migración de este spec es `V9`.
 - identity#37 se referencia como "Relacionado" en el PR; no se cierra desde aquí.
 
 ## 6. Riesgos
@@ -369,7 +376,7 @@ Integración (`@Tag("integration")`, `@SpringBootTest`, `@AutoConfigureMockMvc`,
 - `PrivacyPropagationMarkerTest`
 
 `FlywayMigrationIntegrationTest`:
-- `appliedMigrations` pasa de `7` a `8`.
+- `appliedMigrations` pasa de `8` a `9` (`V8` es la suspensión administrativa de #162).
 - Agregar la verificación de que existen la columna `pending_follows_sync_requested_at`
   (nullable) y el índice `idx_users_pending_follows_sync`.
 
