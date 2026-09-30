@@ -1,0 +1,333 @@
+package com.udesax.identity_service.service;
+
+import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.AccountStatusConflictException;
+import com.udesax.identity_service.exception.AdminActionForbiddenException;
+import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.exception.InvalidAdminLookupException;
+import com.udesax.identity_service.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AdminUserServiceTest {
+
+    @Mock
+    UserRepository userRepository;
+    @Mock
+    UserService userService;
+
+    AdminUserService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new AdminUserService(userRepository, userService);
+    }
+
+    // --- suspender ---
+
+    @Test
+    void moderadorSuspendeUsuarioGuardandoMotivoAutorYFechaYRevocandoSesiones() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.ACTIVE));
+
+        service.suspend(moderator.getId(), target.getId(), "Spam reiterado");
+
+        assertThat(target.getSuspensionReason()).isEqualTo("Spam reiterado");
+        assertThat(target.getSuspendedBy()).isEqualTo(moderator.getId());
+        assertThat(target.getSuspendedAt()).isNotNull();
+        // changeAccountStatus es quien revoca sesiones y refresh tokens
+        verify(userService).changeAccountStatus(target.getId(), AccountStatus.SUSPENDED);
+    }
+
+    @Test
+    void motivoSeRecortaYSeEscapaComoElRestoDelTextoLibre() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.ACTIVE));
+
+        service.suspend(moderator.getId(), target.getId(), "  <b>insultos</b>  ");
+
+        assertThat(target.getSuspensionReason()).isEqualTo("&lt;b&gt;insultos&lt;/b&gt;");
+    }
+
+    @Test
+    void motivoEnBlancoNoSuspende() {
+        UUID moderatorId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.suspend(moderatorId, targetId, "   "))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.suspend(moderatorId, targetId, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    @Test
+    void superadminPuedeSuspenderModerador() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.MODERATOR, AccountStatus.ACTIVE));
+
+        service.suspend(superadmin.getId(), target.getId(), "Abuso del panel");
+
+        verify(userService).changeAccountStatus(target.getId(), AccountStatus.SUSPENDED);
+    }
+
+    @Test
+    void moderadorNoPuedeSuspenderOtroModerador() {
+        assertForbiddenSuspension(Role.MODERATOR, Role.MODERATOR);
+    }
+
+    @Test
+    void moderadorNoPuedeSuspenderSuperadmin() {
+        assertForbiddenSuspension(Role.MODERATOR, Role.SUPERADMIN);
+    }
+
+    @Test
+    void superadminNoPuedeSuspenderOtroSuperadmin() {
+        // No decidido por el equipo: falla cerrado hasta que se defina.
+        assertForbiddenSuspension(Role.SUPERADMIN, Role.SUPERADMIN);
+    }
+
+    @Test
+    void nadiePuedeSuspenderSuPropiaCuenta() {
+        User superadmin = user(Role.SUPERADMIN, AccountStatus.ACTIVE);
+        when(userRepository.findById(superadmin.getId())).thenReturn(Optional.of(superadmin));
+
+        assertThatThrownBy(() -> service.suspend(superadmin.getId(), superadmin.getId(), "motivo"))
+                .isInstanceOf(AdminActionForbiddenException.class);
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    @Test
+    void actorSinRolAdministrativoNoPuedeSuspender() {
+        User regular = persisted(user(Role.USER, AccountStatus.ACTIVE));
+        User target = user(Role.USER, AccountStatus.ACTIVE);
+
+        assertThatThrownBy(() -> service.suspend(regular.getId(), target.getId(), "motivo"))
+                .isInstanceOf(AdminActionForbiddenException.class);
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    @Test
+    void actorNoActivoNoPuedeSuspender() {
+        User suspendedAdmin = persisted(user(Role.SUPERADMIN, AccountStatus.SUSPENDED));
+        User target = user(Role.USER, AccountStatus.ACTIVE);
+
+        assertThatThrownBy(() -> service.suspend(suspendedAdmin.getId(), target.getId(), "motivo"))
+                .isInstanceOf(AdminActionForbiddenException.class);
+    }
+
+    @Test
+    void suspenderUsuarioInexistenteDevuelveNoEncontrado() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        UUID missing = UUID.randomUUID();
+        when(userRepository.findByIdForUpdate(missing)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.suspend(moderator.getId(), missing, "motivo"))
+                .isInstanceOf(AdminTargetNotFoundException.class);
+    }
+
+    @Test
+    void suspenderCuentaEliminadaDevuelveNoEncontrado() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.DELETED));
+
+        assertThatThrownBy(() -> service.suspend(moderator.getId(), target.getId(), "motivo"))
+                .isInstanceOf(AdminTargetNotFoundException.class);
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    @Test
+    void suspenderCuentaYaSuspendidaEsConflictoYNoPisaElMotivoOriginal() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.SUSPENDED));
+        target.setSuspensionReason("motivo original");
+
+        assertThatThrownBy(() -> service.suspend(moderator.getId(), target.getId(), "otro motivo"))
+                .isInstanceOf(AccountStatusConflictException.class);
+        assertThat(target.getSuspensionReason()).isEqualTo("motivo original");
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    // --- reactivar ---
+
+    @Test
+    void reactivarVuelveAActiveYConservaLosDatosDeLaUltimaSuspension() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.SUSPENDED));
+        UUID suspendedBy = UUID.randomUUID();
+        Instant suspendedAt = Instant.parse("2026-09-27T12:00:00Z");
+        target.setSuspensionReason("Spam");
+        target.setSuspendedAt(suspendedAt);
+        target.setSuspendedBy(suspendedBy);
+
+        service.reactivate(moderator.getId(), target.getId());
+
+        // Hasta que existan los audit logs (#55) es el unico registro del porque.
+        assertThat(target.getSuspensionReason()).isEqualTo("Spam");
+        assertThat(target.getSuspendedAt()).isEqualTo(suspendedAt);
+        assertThat(target.getSuspendedBy()).isEqualTo(suspendedBy);
+        verify(userService).changeAccountStatus(target.getId(), AccountStatus.ACTIVE);
+    }
+
+    @Test
+    void suspenderDeNuevoUnaCuentaReactivadaReemplazaLosDatosDeLaSuspensionAnterior() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.ACTIVE));
+        target.setSuspensionReason("motivo anterior");
+        target.setSuspendedAt(Instant.parse("2026-09-01T12:00:00Z"));
+        target.setSuspendedBy(UUID.randomUUID());
+
+        service.suspend(moderator.getId(), target.getId(), "motivo nuevo");
+
+        assertThat(target.getSuspensionReason()).isEqualTo("motivo nuevo");
+        assertThat(target.getSuspendedBy()).isEqualTo(moderator.getId());
+        assertThat(target.getSuspendedAt()).isAfter(Instant.parse("2026-09-01T12:00:00Z"));
+    }
+
+    @Test
+    void reactivarCuentaActivaEsConflicto() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.ACTIVE));
+
+        assertThatThrownBy(() -> service.reactivate(moderator.getId(), target.getId()))
+                .isInstanceOf(AccountStatusConflictException.class);
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    @Test
+    void reactivarCuentaEliminadaDevuelveNoEncontrado() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.USER, AccountStatus.DELETED));
+
+        assertThatThrownBy(() -> service.reactivate(moderator.getId(), target.getId()))
+                .isInstanceOf(AdminTargetNotFoundException.class);
+    }
+
+    @Test
+    void moderadorNoPuedeReactivarOtroModerador() {
+        User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.MODERATOR, AccountStatus.SUSPENDED));
+
+        assertThatThrownBy(() -> service.reactivate(moderator.getId(), target.getId()))
+                .isInstanceOf(AdminActionForbiddenException.class);
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    @Test
+    void superadminPuedeReactivarModerador() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+        User target = lockable(user(Role.MODERATOR, AccountStatus.SUSPENDED));
+
+        service.reactivate(superadmin.getId(), target.getId());
+
+        verify(userService).changeAccountStatus(target.getId(), AccountStatus.ACTIVE);
+    }
+
+    // --- busqueda exacta ---
+
+    @Test
+    void buscaPorId() {
+        User target = user(Role.USER, AccountStatus.ACTIVE);
+        when(userRepository.findById(target.getId())).thenReturn(Optional.of(target));
+
+        assertThat(service.lookup(target.getId().toString())).isSameAs(target);
+    }
+
+    @Test
+    void buscaPorEmailSinDistinguirMayusculas() {
+        User target = user(Role.USER, AccountStatus.ACTIVE);
+        when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.of(target));
+
+        assertThat(service.lookup("  Ana@UdeSA.edu.ar ")).isSameAs(target);
+    }
+
+    @Test
+    void buscaPorHandleConOSinArroba() {
+        User target = user(Role.USER, AccountStatus.ACTIVE);
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(target));
+
+        assertThat(service.lookup("@Ana")).isSameAs(target);
+        assertThat(service.lookup("ana")).isSameAs(target);
+    }
+
+    @Test
+    void laBusquedaDevuelveCuentasSuspendidasParaPoderReactivarlas() {
+        User target = user(Role.USER, AccountStatus.SUSPENDED);
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(target));
+
+        assertThat(service.lookup("@ana")).isSameAs(target);
+    }
+
+    @Test
+    void laBusquedaNoDevuelveCuentasEliminadas() {
+        User target = user(Role.USER, AccountStatus.DELETED);
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(target));
+
+        assertThatThrownBy(() -> service.lookup("@ana"))
+                .isInstanceOf(AdminTargetNotFoundException.class);
+    }
+
+    @Test
+    void laBusquedaSinCoincidenciaDevuelveNoEncontrado() {
+        when(userRepository.findByUsernameNormalized("@nadie")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.lookup("@nadie"))
+                .isInstanceOf(AdminTargetNotFoundException.class);
+    }
+
+    @Test
+    void laBusquedaVaciaEsInvalida() {
+        assertThatThrownBy(() -> service.lookup("  "))
+                .isInstanceOf(InvalidAdminLookupException.class);
+        assertThatThrownBy(() -> service.lookup(null))
+                .isInstanceOf(InvalidAdminLookupException.class);
+    }
+
+    private void assertForbiddenSuspension(Role actorRole, Role targetRole) {
+        User actor = persisted(user(actorRole, AccountStatus.ACTIVE));
+        User target = lockable(user(targetRole, AccountStatus.ACTIVE));
+
+        assertThatThrownBy(() -> service.suspend(actor.getId(), target.getId(), "motivo"))
+                .isInstanceOf(AdminActionForbiddenException.class);
+        assertThat(target.getSuspensionReason()).isNull();
+        verify(userService, never()).changeAccountStatus(any(), any());
+    }
+
+    private User persisted(User user) {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        return user;
+    }
+
+    private User lockable(User user) {
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+        return user;
+    }
+
+    private User user(Role role, AccountStatus status) {
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setRole(role);
+        user.setStatus(status);
+        user.setEmail("ana@udesa.edu.ar");
+        user.setUsername("@ana");
+        user.setUsernameNormalized("@ana");
+        return user;
+    }
+}

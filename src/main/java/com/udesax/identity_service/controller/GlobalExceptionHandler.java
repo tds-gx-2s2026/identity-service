@@ -1,6 +1,9 @@
 package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.exception.AccountLockedException;
+import com.udesax.identity_service.exception.AccountStatusConflictException;
+import com.udesax.identity_service.exception.AdminActionForbiddenException;
+import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
@@ -16,11 +19,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.TransactionException;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -55,6 +60,26 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, String>> handleAdminAccessRequired(AdminAccessRequiredException exception) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(Map.of("error", "Acceso restringido a administradores"));
+    }
+
+    @ExceptionHandler(AdminActionForbiddenException.class)
+    ResponseEntity<Map<String, String>> handleAdminActionForbidden(AdminActionForbiddenException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", exception.getMessage()));
+    }
+
+    // 404 solo en rutas administrativas: UserNotFoundException sigue cayendo en
+    // el 400 generico para no habilitar enumeracion en los endpoints publicos.
+    @ExceptionHandler(AdminTargetNotFoundException.class)
+    ResponseEntity<Map<String, String>> handleAdminTargetNotFound(AdminTargetNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(AccountStatusConflictException.class)
+    ResponseEntity<Map<String, String>> handleAccountStatusConflict(AccountStatusConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", exception.getMessage()));
     }
 
     @ExceptionHandler(AccountSuspendedException.class)
@@ -99,6 +124,25 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, String>> handleImageStorageUnavailable(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "Almacenamiento de imágenes no disponible"));
+    }
+
+    // ResponseStatusException extends RuntimeException: sin este handler mas
+    // especifico, el catch-all de abajo lo capturaba primero y aplanaba
+    // cualquier status (por ejemplo el 503 de fail-closed ante social caido)
+    // a 400, ocultando al cliente que el problema es una dependencia caida y
+    // no un pedido malformado. Spring despacha al handler mas especifico, asi
+    // que este toma precedencia sin importar el orden de declaracion.
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Map<String, String>> handleResponseStatus(ResponseStatusException exception) {
+        // getReason() es nullable (el constructor de un solo argumento no lo
+        // pide) y Map.of tira NPE ante un valor nulo, lo que convertiria un
+        // 404 limpio en un 500 nacido dentro del propio handler. Hoy los tres
+        // puntos que tiran ResponseStatusException pasan un reason explicito,
+        // asi que el fallback es defensivo, no camino real.
+        return ResponseEntity.status(exception.getStatusCode())
+                .body(Map.of(
+                        "error",
+                        Objects.requireNonNullElse(exception.getReason(), "Error en la solicitud")));
     }
 
     @ExceptionHandler(RuntimeException.class)

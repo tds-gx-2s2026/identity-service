@@ -496,6 +496,69 @@ se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
 producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
 para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
 
+### Bloqueo administrativo (#54/#162)
+
+Rutas bajo `/admin/users`, con Bearer de una cuenta `MODERATOR` o `SUPERADMIN`. El rol
+se lee de la base en cada request, no del JWT: sin token devuelve `401` y con rol
+`USER` devuelve `403`. El bloqueo se guarda como el estado `SUSPENDED`. No tiene
+relación con el bloqueo entre usuarios de social-service.
+
+- `GET /admin/users/lookup?q=`: búsqueda exacta por ID, email o handle (con o sin
+  `@`, sin distinguir mayúsculas). Incluye cuentas suspendidas, para poder
+  reactivarlas. Una cuenta inexistente o eliminada devuelve `404`, y `q` vacío
+  devuelve `400`.
+- `POST /admin/users/{id}/suspend` con `{ "reason": "..." }`: el motivo es
+  obligatorio (no puede estar en blanco) y admite hasta 500 caracteres; si no se
+  cumple, devuelve `400`. Se guardan el motivo, el autor (`suspendedBy`) y la
+  fecha (`suspendedAt`). La suspensión revoca todas las sesiones y los refresh
+  tokens, así que el access token vigente del usuario deja de validar en el
+  request siguiente, tanto en Identity como en `session-state` para el Gateway.
+  Suspender una cuenta ya suspendida devuelve `409` y conserva el motivo original.
+- `POST /admin/users/{id}/reactivate`: vuelve la cuenta a `ACTIVE`. Conserva el
+  motivo, el autor y la fecha de la última suspensión, que una nueva suspensión
+  reemplaza. El historial completo queda para los audit logs (#55). Las sesiones
+  revocadas no reviven: el usuario tiene que volver a iniciar sesión. Reactivar una
+  cuenta que no está suspendida devuelve `409`.
+
+Las tres rutas devuelven `{ id, username, email, displayName, role, status,
+suspensionReason, suspendedAt, suspendedBy }`.
+
+Quién puede actuar sobre quién (una violación devuelve `403`):
+
+| Actor \ Objetivo | `USER` | `MODERATOR` | `SUPERADMIN` | Propia cuenta |
+|---|---|---|---|---|
+| `MODERATOR` | ✅ | ❌ | ❌ | ❌ |
+| `SUPERADMIN` | ✅ | ✅ | ❌ (sin decidir, falla cerrado) | ❌ |
+
+### Filtrado de bloqueados en búsqueda
+
+`GET /users/search` excluye a los usuarios bloqueados en cualquiera de las dos
+direcciones respecto del viewer. Identity pide el set a social-service
+(`GET /internal/users/{viewerId}/blocked-ids`, autenticado con
+`X-Internal-Api-Key`) y lo aplica dentro del query, antes del `LIMIT`, para que
+las páginas sigan devolviendo 20 resultados.
+
+Si social-service no responde (timeout, conexión rechazada o respuesta
+inválida), la búsqueda **falla cerrada** con `503`: mostrar un usuario
+bloqueado es peor que no responder. Los timeouts del cliente HTTP compartido
+se configuran con `HTTP_CLIENT_CONNECT_TIMEOUT_MS` y
+`HTTP_CLIENT_READ_TIMEOUT_MS` (por defecto 1000 ms y 2000 ms).
+
+`SOCIAL_SERVICE_URL` indica dónde está social-service (por defecto
+`http://localhost:8001`, y `http://host.docker.internal:8001` cuando la
+aplicación corre en Compose, igual que `MAIL_HOST`). Como la búsqueda falla
+cerrada, apuntar esta variable a un destino inalcanzable hace que todo
+`GET /users/search` responda `503`, sin ninguna señal en el arranque. La
+llamada además viaja con `INTERNAL_API_KEY`, que debe coincidir con el valor
+configurado en social-service.
+
+**Límite conocido:** social corta la respuesta de `blocked-ids` en los 1000
+bloqueos más recientes (ordenados por fecha de creación descendente) y marca
+`truncated`. Como un set incompleto no garantiza la exclusión, identity
+registra un `WARN` y la búsqueda también **falla cerrada** con `503`: un
+usuario con más de 1000 bloqueos (en cualquier dirección) no puede buscar
+usuarios. Subir el tope es cambiar `MAX_BLOCKED_IDS` en social-service.
+
 ## Consulta privada de estado (#192/#202)
 
 `POST /internal/auth/session-state` recibe `{sub, sid}` (UUIDs obligatorios) con `X-Internal-Api-Key`. Gateway debe haber verificado previamente el JWT. Responde 200 `{active:true,sub,sid,role}` con rol actual o 200 `{active:false}` si usuario/sesión no son válidos. Comprueba estado activo, pertenencia y revocación, sin caché, con `Cache-Control: no-store`. Key inválida: 401; payload inválido: 400; persistencia indisponible: 503. Gateway convierte los errores de servicio a 503, sin confundirlos con logout.

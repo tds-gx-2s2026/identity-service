@@ -17,7 +17,7 @@ public final class SearchQuery {
     // Re-trim: stripping '@' can expose leading whitespace (e.g. "@ ana").
     value = value.trim().toLowerCase();
     if (value.isEmpty() || value.length() > MAX_QUERY_LEN) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid search query");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Búsqueda inválida");
     }
     return value;
   }

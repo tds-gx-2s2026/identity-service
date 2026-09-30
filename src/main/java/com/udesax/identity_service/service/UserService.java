@@ -23,6 +23,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.util.HtmlUtils;
 import java.time.Instant;
 import java.util.UUID;
@@ -160,17 +162,48 @@ public class UserService {
     @Transactional
     public User updatePrivacy(UUID userId, UpdatePrivacyRequest request) {
         User user = activeUser(userId);
-        boolean wasPrivate = user.isPrivate();
         boolean nowPrivate = request.isPrivate();
 
         user.setPrivate(nowPrivate);
         User saved = userRepository.save(user);
 
-        if (wasPrivate && !nowPrivate) {
-            acceptPendingFollows(userId);
+        // Se propaga siempre que la cuenta quede publica, no solo en la
+        // transicion privada -> publica: si la llamada post-commit falla, la
+        // privacidad ya quedo persistida y el reintento del cliente llega con
+        // la cuenta publica. Social acepta los pendientes de forma idempotente,
+        // asi que repetirla con nada pendiente no cambia nada.
+        if (!nowPrivate) {
+            // Despues del commit, no dentro de la transaccion. El RestTemplate
+            // compartido tiene read timeout: si social ya acepto los follows y
+            // commiteo, pero la respuesta tarda mas que el timeout, el
+            // ResourceAccessException haria rollback de este metodo y dejaria
+            // la cuenta privada en identity con los follows aceptados en
+            // social. Identity es dueño de la privacidad, asi que la
+            // divergencia aceptable es la inversa: privacidad persistida y
+            // pendientes sin aceptar en social.
+            afterCommit(() -> acceptPendingFollows(userId));
         }
 
         return saved;
+    }
+
+    /**
+     * Corre la accion una vez commiteada la transaccion. Sin transaccion activa
+     * (tests unitarios, o una llamada fuera de un contexto transaccional) la
+     * corre en linea: no hay commit que esperar.
+     */
+    private void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        action.run();
+                    }
+                });
     }
 
     private void acceptPendingFollows(UUID userId) {

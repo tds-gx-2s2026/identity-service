@@ -51,6 +51,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/**", "/actuator/**", "/media/**").permitAll()
                         .requestMatchers("/internal/**").hasRole("SERVICE")
+                        // Rol actual de Identity (el filtro JWT lo lee de la base, no del token).
+                        .requestMatchers("/admin/**").hasAnyRole("MODERATOR", "SUPERADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(
                         (request, response, exception) -> response.sendError(HttpStatus.UNAUTHORIZED.value())))
