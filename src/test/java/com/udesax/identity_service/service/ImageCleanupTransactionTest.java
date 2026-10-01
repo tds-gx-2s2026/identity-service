@@ -11,7 +11,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
-import org.springframework.mock.env.MockPropertySource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -19,7 +18,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
-import org.springframework.web.client.RestTemplate;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -121,11 +119,6 @@ class ImageCleanupTransactionTest {
         }
 
         @Bean
-        RestTemplate restTemplate() {
-            return mock(RestTemplate.class);
-        }
-
-        @Bean
         UserService userService(
                 UserRepository userRepository,
                 PasswordEncoder passwordEncoder,
@@ -133,11 +126,10 @@ class ImageCleanupTransactionTest {
                 VerificationEmailSender verificationEmailSender,
                 RefreshTokenService refreshTokenService,
                 AuthSessionService authSessionService,
-                ImageCleanup imageCleanup,
-                RestTemplate restTemplate) {
+                ImageCleanup imageCleanup) {
             return new UserService(
                     userRepository, passwordEncoder, tokenRepository, verificationEmailSender,
-                    refreshTokenService, authSessionService, imageCleanup, restTemplate);
+                    refreshTokenService, authSessionService, imageCleanup);
         }
 
         @Bean
@@ -183,10 +175,6 @@ class ImageCleanupTransactionTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         context = new AnnotationConfigApplicationContext();
-        MockPropertySource propertySource = new MockPropertySource()
-                .withProperty("app.social-service.base-url", "http://localhost:8001")
-                .withProperty("internal.api-key", "test-key");
-        context.getEnvironment().getPropertySources().addFirst(propertySource);
         context.register(TestConfig.class);
         context.refresh();
 

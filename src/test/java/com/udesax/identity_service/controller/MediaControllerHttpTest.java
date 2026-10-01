@@ -10,6 +10,7 @@ import com.udesax.identity_service.service.AccountDeletionService;
 import com.udesax.identity_service.service.AuthenticatedSession;
 import com.udesax.identity_service.service.ImageStorage;
 import com.udesax.identity_service.service.PasswordChangeService;
+import com.udesax.identity_service.service.PrivacyChangeService;
 import com.udesax.identity_service.service.ProfileImageService;
 import com.udesax.identity_service.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,9 @@ class MediaControllerHttpTest {
 
     @MockitoBean
     private ProfileImageService profileImageService;
+
+    @MockitoBean
+    private PrivacyChangeService privacyChangeService;
 
     @Test
     void getMediaConKeyInexistenteResponde404ConError() throws Exception {

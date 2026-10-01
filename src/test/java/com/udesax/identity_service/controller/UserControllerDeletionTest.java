@@ -3,6 +3,7 @@ package com.udesax.identity_service.controller;
 import com.udesax.identity_service.dto.DeleteAccountRequest;
 import com.udesax.identity_service.service.AccountDeletionService;
 import com.udesax.identity_service.service.PasswordChangeService;
+import com.udesax.identity_service.service.PrivacyChangeService;
 import com.udesax.identity_service.service.ProfileImageService;
 import com.udesax.identity_service.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,9 @@ class UserControllerDeletionTest {
 
     @Mock
     private ProfileImageService profileImageService;
+
+    @Mock
+    private PrivacyChangeService privacyChangeService;
 
     @InjectMocks
     private UserController userController;

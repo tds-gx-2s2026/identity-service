@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: identity-service-config
+  namespace: tds-group-2
+data:
+  db-pool-size: "10"
+  db-pool-min-idle: "2"
+
+  app-base-url: "https://tds-group-2.tds-linar.udesa.edu.ar/api/identity"
+  password-reset-url: "udesaxmobile://auth/reset-password"
+
+  mail-host: "smtp.gmail.com"
+  mail-port: "587"
+  mail-username: "tds.g2.2s2026.noreply@gmail.com"
+  mail-smtp-auth: "true"
+  mail-starttls: "true"
+  management-health-mail-enabled: "false"
+
+  media-storage: "s3"
+  s3-bucket-name: "tds-group-2-assets"
+  media-s3-prefix: "identity/"
+  s3-region: "us-east-2"
+
+  java-tool-options: "-XX:MaxRAMPercentage=60.0"
+  social-service-url: "http://social-service:8000"
+  post-service-url: "http://post-service:3000"
+  media-public-prefix: "/api/identity/media"

@@ -13,8 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -39,8 +37,6 @@ class UserAccountServiceTest {
     AuthSessionService authSessionService;
     @Mock
     ImageCleanup imageCleanup;
-    @Mock
-    RestTemplate restTemplate;
     UserService service;
     User user;
     UUID userId;
@@ -48,8 +44,7 @@ class UserAccountServiceTest {
     @BeforeEach
     void setUp() {
         service = new UserService(userRepository, passwordEncoder, tokenRepository,
-                verificationEmailSender, refreshTokenService, authSessionService, imageCleanup,
-                restTemplate);
+                verificationEmailSender, refreshTokenService, authSessionService, imageCleanup);
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
