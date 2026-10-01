@@ -1,5 +1,7 @@
 # Identity Service
 
+[![Cobertura del gate](https://github.com/tds-gx-2s2026/identity-service/raw/badges/coverage.svg)](https://github.com/tds-gx-2s2026/identity-service/actions/workflows/ci.yml)
+
 Microservicio Spring Boot de identidad y autenticacion, respaldado por PostgreSQL.
 
 Para desarrollo, cada integrante del equipo puede ejecutar la aplicacion y
@@ -398,6 +400,15 @@ El workflow `.github/workflows/ci.yml` corre en cada **Pull Request** y en cada
 
 Ambos jobs suben sus reportes con `if: always()`, de modo que quedan
 disponibles como artifacts de la corrida **incluso cuando el pipeline falla**.
+
+En cada push a `main` que pasa el gate, un tercer job, **Coverage badge**,
+publica en la rama `badges` el badge del principio de este README. Muestra el
+número del gate, el mismo que imprime el resumen del job: instrucciones
+cubiertas de la lógica de negocio, con las mismas exclusiones que
+`jacoco:check`. Lo calcula `.github/scripts/jacoco-gate-coverage.sh`. Es el
+único job con permiso de escritura, y los PRs no actualizan el badge
+(udesa-x#220). Los scripts del badge tienen tests (`.github/scripts/*.test.sh`)
+que corren en el job unit de cada PR.
 
 `main` debe configurarse con proteccion de rama exigiendo que ambos checks
 —*Unit tests + coverage gate* e *Integration tests*— pasen antes de poder
