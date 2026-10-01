@@ -1,6 +1,10 @@
 package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.exception.AccountLockedException;
+import com.udesax.identity_service.exception.AdminAccountConflictException;
+import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
+import com.udesax.identity_service.exception.PasswordChangeRequiredException;
+import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
@@ -94,6 +98,26 @@ public class GlobalExceptionHandler {
                 .body(Map.of(
                         "code", "EMAIL_NOT_VERIFIED",
                         "error", "Revisá tu casilla de correo para validar tu cuenta."));
+    }
+
+    // 403 con code, como EMAIL_NOT_VERIFIED: el cliente distingue "cambiá la
+    // temporal" y "venció" del 403 de rol sin parsear el mensaje (#50).
+    @ExceptionHandler(PasswordChangeRequiredException.class)
+    ResponseEntity<Map<String, String>> handlePasswordChangeRequired(PasswordChangeRequiredException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("code", "PASSWORD_CHANGE_REQUIRED", "error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(TemporaryPasswordExpiredException.class)
+    ResponseEntity<Map<String, String>> handleTemporaryPasswordExpired(TemporaryPasswordExpiredException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("code", "TEMPORARY_PASSWORD_EXPIRED", "error", exception.getMessage()));
+    }
+
+    @ExceptionHandler({AdminAccountConflictException.class, PasswordAlreadyChangedException.class})
+    ResponseEntity<Map<String, String>> handleAdminAccountConflict(RuntimeException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", exception.getMessage()));
     }
 
     @ExceptionHandler(InvalidRefreshTokenException.class)

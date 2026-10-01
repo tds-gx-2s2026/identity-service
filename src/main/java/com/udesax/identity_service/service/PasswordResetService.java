@@ -78,6 +78,10 @@ public class PasswordResetService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setPasswordResetToken(null);
         user.setPasswordResetTokenExpiresAt(null);
+        // Quien probó ser dueño del email y eligió su propia contraseña ya no
+        // tiene una temporal pendiente (#50).
+        user.setMustChangePassword(false);
+        user.setTemporaryPasswordExpiresAt(null);
         userRepository.save(user);
         authSessionService.revokeAllForUser(user.getId());
         refreshTokenService.revokeAllForUser(user.getId());

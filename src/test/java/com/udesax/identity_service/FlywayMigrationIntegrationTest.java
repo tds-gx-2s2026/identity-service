@@ -179,7 +179,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(9);
+        assertThat(appliedMigrations).isEqualTo(10);
         assertThat(usersTable).isEqualTo(1);
 
         Integer suspensionColumns = jdbc.queryForObject(
@@ -249,5 +249,13 @@ class FlywayMigrationIntegrationTest {
                         + "AND indexname = 'idx_users_pending_follows_sync'",
                 Integer.class);
         assertThat(pendingFollowsSyncIndex).isEqualTo(1);
+
+        Integer temporaryPasswordColumns = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'users' "
+                        + "AND ((column_name = 'must_change_password' AND is_nullable = 'NO') "
+                        + "OR (column_name = 'temporary_password_expires_at' AND is_nullable = 'YES'))",
+                Integer.class);
+        assertThat(temporaryPasswordColumns).isEqualTo(2);
     }
 }

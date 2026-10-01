@@ -11,6 +11,12 @@ import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
+import com.udesax.identity_service.exception.InvalidPasswordException;
+import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
+import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
+import com.udesax.identity_service.exception.PasswordChangeRequiredException;
+import com.udesax.identity_service.exception.PasswordConfirmationMismatchException;
+import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -407,6 +413,151 @@ class AuthServiceTest {
 
         verify(authSessionService).revokeSession(sessionId, userId);
         verify(refreshTokenService).revokeAllForSession(sessionId);
+    }
+
+    // --- contraseña temporal (#50) ---
+
+    private User pendingModerator(Instant expiresAt) {
+        User user = activeVerifiedModerator();
+        user.setMustChangePassword(true);
+        user.setTemporaryPasswordExpiresAt(expiresAt);
+        return user;
+    }
+
+    @Test
+    void adminLogin_conContrasenaTemporalVigente_exigeCambiarlaSinEmitirTokens() {
+        User user = pendingModerator(Instant.now().plus(1, ChronoUnit.HOURS));
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Temporal1234abcd", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Temporal1234abcd"))
+                .isInstanceOf(PasswordChangeRequiredException.class);
+        verify(authSessionService, never()).create(any());
+    }
+
+    @Test
+    void adminLogin_conContrasenaTemporalVencida_avisaQueVencio() {
+        User user = pendingModerator(Instant.now().minus(1, ChronoUnit.MINUTES));
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Temporal1234abcd", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Temporal1234abcd"))
+                .isInstanceOf(TemporaryPasswordExpiredException.class);
+        verify(authSessionService, never()).create(any());
+    }
+
+    @Test
+    void login_deLaAppConContrasenaTemporal_tampocoEmiteTokens() {
+        // Si no, un admin pendiente obtendría tokens con rol administrativo
+        // por el login común y se saltearía el cambio obligatorio.
+        User user = pendingModerator(Instant.now().plus(1, ChronoUnit.HOURS));
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Temporal1234abcd", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login("ana@udesa.edu.ar", "Temporal1234abcd"))
+                .isInstanceOf(PasswordChangeRequiredException.class);
+        verify(authSessionService, never()).create(any());
+    }
+
+    @Test
+    void cambioDeTemporal_exitoso_guardaLaNuevaLimpiaElPendienteYEmiteSesion() {
+        User user = pendingModerator(Instant.now().plus(1, ChronoUnit.HOURS));
+        user.setAdminFailedLoginAttempts(2);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Temporal1234abcd", "hash-guardado")).thenReturn(true);
+        when(passwordEncoder.encode("NuevaClave123")).thenReturn("hash-nuevo");
+        UUID sessionId = UUID.randomUUID();
+        when(authSessionService.create(user)).thenReturn(session(user, sessionId));
+        when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
+        when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
+
+        TokenPair pair = authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "NuevaClave123");
+
+        assertThat(pair.accessToken()).isEqualTo("access-jwt");
+        assertThat(user.getPasswordHash()).isEqualTo("hash-nuevo");
+        assertThat(user.isMustChangePassword()).isFalse();
+        assertThat(user.getTemporaryPasswordExpiresAt()).isNull();
+        assertThat(user.getAdminFailedLoginAttempts()).isZero();
+    }
+
+    @Test
+    void cambioDeTemporal_conTemporalIncorrecta_cuentaElIntentoAdmin() {
+        User user = pendingModerator(Instant.now().plus(1, ChronoUnit.HOURS));
+        arrangeEmail(user);
+        when(passwordEncoder.matches("mala", "hash-guardado")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "mala", "NuevaClave123", "NuevaClave123"))
+                .isInstanceOf(InvalidCredentialsException.class);
+        assertThat(user.getAdminFailedLoginAttempts()).isEqualTo(1);
+        assertThat(user.getPasswordHash()).isEqualTo("hash-guardado");
+    }
+
+    @Test
+    void cambioDeTemporal_tercerFallo_bloquea() {
+        User user = pendingModerator(Instant.now().plus(1, ChronoUnit.HOURS));
+        user.setAdminFailedLoginAttempts(2);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("mala", "hash-guardado")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "mala", "NuevaClave123", "NuevaClave123"))
+                .isInstanceOf(AccountLockedException.class);
+    }
+
+    @Test
+    void cambioDeTemporal_vencida_noCambiaNada() {
+        User user = pendingModerator(Instant.now().minus(1, ChronoUnit.MINUTES));
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Temporal1234abcd", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "NuevaClave123"))
+                .isInstanceOf(TemporaryPasswordExpiredException.class);
+        assertThat(user.getPasswordHash()).isEqualTo("hash-guardado");
+        assertThat(user.isMustChangePassword()).isTrue();
+    }
+
+    @Test
+    void cambioDeTemporal_sinCambioPendiente_esConflicto() {
+        User user = activeVerifiedModerator();
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "Password123", "NuevaClave123", "NuevaClave123"))
+                .isInstanceOf(PasswordAlreadyChangedException.class);
+    }
+
+    @Test
+    void cambioDeTemporal_usuarioRegular_esAccesoRestringido() {
+        User user = activeVerifiedUser();
+        user.setMustChangePassword(true);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "Password123", "NuevaClave123", "NuevaClave123"))
+                .isInstanceOf(AdminAccessRequiredException.class);
+    }
+
+    @Test
+    void cambioDeTemporal_validaLaNuevaContrasena() {
+        User user = pendingModerator(Instant.now().plus(1, ChronoUnit.HOURS));
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Temporal1234abcd", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "Temporal1234abcd", "corta", "corta"))
+                .isInstanceOf(InvalidPasswordException.class);
+        assertThatThrownBy(() -> authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "OtraClave123"))
+                .isInstanceOf(PasswordConfirmationMismatchException.class);
+        assertThatThrownBy(() -> authService.changeTemporaryPassword(
+                "ana@udesa.edu.ar", "Temporal1234abcd", "Temporal1234abcd", "Temporal1234abcd"))
+                .isInstanceOf(NewPasswordSameAsCurrentException.class);
+        assertThat(user.isMustChangePassword()).isTrue();
     }
 
     private void arrangeEmail(User user) {

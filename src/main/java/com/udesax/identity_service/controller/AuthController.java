@@ -1,6 +1,7 @@
 package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.dto.AccessValidationResponse;
+import com.udesax.identity_service.dto.ChangeTemporaryPasswordRequest;
 import com.udesax.identity_service.dto.LoginRequest;
 import com.udesax.identity_service.dto.RefreshRequest;
 import com.udesax.identity_service.dto.RegisterRequest;
@@ -82,6 +83,13 @@ public class AuthController {
     @PostMapping("/admin/login")
     public TokenResponse adminLogin(@Valid @RequestBody LoginRequest request) {
         TokenPair pair = authService.adminLogin(request.identifier(), request.password());
+        return toResponse(pair);
+    }
+
+    @PostMapping("/admin/first-password")
+    public TokenResponse changeTemporaryPassword(@Valid @RequestBody ChangeTemporaryPasswordRequest request) {
+        TokenPair pair = authService.changeTemporaryPassword(request.identifier(), request.temporaryPassword(),
+                request.newPassword(), request.confirmNewPassword());
         return toResponse(pair);
     }
 

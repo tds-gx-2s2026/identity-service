@@ -55,6 +55,8 @@ public class SecurityConfig {
                         // Rol actual de Identity (el filtro JWT lo lee de la base, no del token).
                         // La exportacion (#169) es exclusiva de SUPERADMIN: va antes del comodin.
                         .requestMatchers("/admin/users/export").hasRole("SUPERADMIN")
+                        // La gestion de administradores (#50) es exclusiva de SUPERADMIN: va antes del comodin.
+                        .requestMatchers("/admin/admins", "/admin/admins/**").hasRole("SUPERADMIN")
                         .requestMatchers("/admin/**").hasAnyRole("MODERATOR", "SUPERADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
