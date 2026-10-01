@@ -136,7 +136,8 @@ class FlywayMigrationIntegrationTest {
                         "--spring.datasource.password=" + dbPassword(),
                         "--spring.jpa.hibernate.ddl-auto=validate",
                         "--spring.flyway.enabled=true",
-                        "--app.deletion.reconcile-enabled=false");
+                        "--app.deletion.reconcile-enabled=false",
+                        "--app.privacy.reconcile-enabled=false");
     }
 
     private ConfigurableApplicationContext startApplicationAtVersionThree() {
@@ -149,7 +150,8 @@ class FlywayMigrationIntegrationTest {
                         "--spring.jpa.hibernate.ddl-auto=none",
                         "--spring.flyway.enabled=true",
                         "--spring.flyway.target=3",
-                        "--app.deletion.reconcile-enabled=false");
+                        "--app.deletion.reconcile-enabled=false",
+                        "--app.privacy.reconcile-enabled=false");
     }
 
     private ConfigurableApplicationContext startApplicationAtVersionSix() {
@@ -162,7 +164,8 @@ class FlywayMigrationIntegrationTest {
                         "--spring.jpa.hibernate.ddl-auto=none",
                         "--spring.flyway.enabled=true",
                         "--spring.flyway.target=6",
-                        "--app.deletion.reconcile-enabled=false");
+                        "--app.deletion.reconcile-enabled=false",
+                        "--app.privacy.reconcile-enabled=false");
     }
 
     private void assertMigrationState(ConfigurableApplicationContext context) {
@@ -176,7 +179,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(8);
+        assertThat(appliedMigrations).isEqualTo(9);
         assertThat(usersTable).isEqualTo(1);
 
         Integer suspensionColumns = jdbc.queryForObject(
@@ -233,5 +236,18 @@ class FlywayMigrationIntegrationTest {
                         + "AND indexname = 'idx_users_deletion_reconcile'",
                 Integer.class);
         assertThat(deletionReconcileIndex).isEqualTo(1);
+
+        Integer pendingFollowsSyncColumn = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'users' "
+                        + "AND column_name = 'pending_follows_sync_requested_at' AND is_nullable = 'YES'",
+                Integer.class);
+        assertThat(pendingFollowsSyncColumn).isEqualTo(1);
+
+        Integer pendingFollowsSyncIndex = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'public' "
+                        + "AND indexname = 'idx_users_pending_follows_sync'",
+                Integer.class);
+        assertThat(pendingFollowsSyncIndex).isEqualTo(1);
     }
 }
