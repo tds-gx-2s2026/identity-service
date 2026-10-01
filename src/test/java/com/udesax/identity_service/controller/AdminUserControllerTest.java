@@ -200,7 +200,8 @@ class AdminUserControllerTest {
         for (Role role : new Role[] {Role.MODERATOR, Role.USER}) {
             authenticatedAs(role);
             mvc.perform(get("/admin/users/export").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("Acceso denegado"));
         }
         verifyNoInteractions(adminUserService);
     }
