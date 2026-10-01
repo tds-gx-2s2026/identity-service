@@ -434,9 +434,7 @@ y los aplica un docente.
   `tds.g2.2s2026.noreply@gmail.com`; la App Password va en el GitHub Secret
   `MAIL_PASSWORD`.
 - **Media**: S3 (bucket `tds-group-2-assets`, prefijo `identity/`) con
-  credenciales de IRSA a través del ServiceAccount `tds-group-2-s3-sa`. Requiere
-  el código de identity#46; hasta entonces la imagen guarda en el disco del
-  contenedor.
+  credenciales de IRSA a través del ServiceAccount `tds-group-2-s3-sa`.
 - **Probes**: `startupProbe` TCP de hasta 150 s (Spring + Flyway tardan ~1 min
   con 0.5 CPU), liveness TCP y readiness sobre `/actuator/health` con
   `timeoutSeconds: 3`.
@@ -482,6 +480,69 @@ forma que `/auth/login`), reservado a cuentas con rol `MODERATOR` o `SUPERADMIN`
 Este endpoint expone el contrato de backend de la historia de administradores; el
 ruteo exclusivo por API Gateway y la restricción de origen quedan a cargo de esa
 capa (ver issue de alineación de Gateway).
+
+Las imágenes se validan por su firma binaria y se transfieren al storage mediante streams, sin cargar la imagen completa en memoria (con S3 se envían con largo conocido).
+
+El almacenamiento se configura mediante `MEDIA_STORAGE` (spec #222):
+- `local` (por defecto): guarda los archivos en el disco local bajo `MEDIA_ROOT`
+  (por defecto `./data/media`).
+- `s3`: guarda, lee y borra objetos en un bucket privado de AWS S3 detrás de la
+  interfaz `ImageStorage`. Autentica mediante la cadena de credenciales por defecto
+  del SDK de AWS (IRSA en EKS vía ServiceAccount y `sts`, sin credenciales estáticas ni access keys).
+
+Variables de configuración de S3 (`app.media.s3.*`):
+- `MEDIA_S3_BUCKET`: nombre del bucket S3 (obligatorio cuando `MEDIA_STORAGE=s3`).
+- `MEDIA_S3_PREFIX`: prefijo de objetos en el bucket (por defecto `identity/`). No
+  puede estar vacío, no puede comenzar con `/`, ni contener segmentos `..`; se normaliza
+  con `/` final. La clave almacenada en base de datos (`avatarKey`, `headerKey`) no
+  incluye el prefijo.
+- `AWS_REGION`: región AWS (obligatoria con `s3`, ej. `us-east-2`).
+- `MEDIA_S3_ENDPOINT`: endpoint override opcional para desarrollo local o emuladores
+  (URI `http` o `https` válida).
+- `MEDIA_S3_FORCE_PATH_STYLE`: `true` o `false` (por defecto `false`).
+
+Cualquier valor inválido impide el arranque del servicio informando el nombre de
+la variable infractora.
+
+Ciclo de vida y limpieza transaccional (D8, D10):
+- Al actualizar foto de perfil o portada, el nuevo objeto se sube y se programa su
+  borrado en caso de rollback (`afterCompletion`). El objeto anterior se borra
+  únicamente tras un commit exitoso (`afterCommit`).
+- Al eliminar avatar o portada, o al eliminar la cuenta (`deleteAccount`), los
+  borrados en el storage se ejecutan recién post-commit fuera del lock y de la
+  transacción de base de datos.
+- Si un borrado posterior al commit falla, se registra una advertencia `WARN` con la
+  clave y la causa en los logs y no se propaga el error (la transacción ya terminó).
+  El ciclo de vida opera por borrado explícito sin reglas de lifecycle ni versionado
+  en S3; los objetos huérfanos eventuales constituyen un riesgo aceptado.
+
+Códigos de error en `GET /media/{key}`:
+- Clave inexistente o inválida (no acorde a `{uuid}.(jpg|png)`): `404` sin cuerpo, con cualquier `Accept`.
+- Almacenamiento no disponible: `503` sin cuerpo, con cualquier `Accept`.
+
+`PUT /users/me/avatar` y `PUT /users/me/header` responden `503` con `{"error": "Almacenamiento de imágenes no disponible"}` si el storage no está disponible o hay colisión de clave; reintentar genera una clave nueva.
+
+Una imagen inexistente responde 404 (antes 400), también con storage local.
+
+Las URLs de avatar y portada se emiten bajo el prefijo `MEDIA_PUBLIC_PREFIX` (por
+defecto `/media`): `{prefijo}/{clave}`, y `{prefijo}/default-avatar.svg` cuando no
+existe avatar. Detrás del API Gateway se configura `/api/identity/media`; el Gateway
+quita ese prefijo y el servicio sigue sirviendo los archivos en `/media/...`. El
+valor debe empezar con `/` o con `http(s)://`; si no, el servicio no arranca. El
+contrato completo está en `docs/specs/191-url-publica-de-media.md` de `udesa-x`.
+
+Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
+`X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,
+display name, bio, avatar, portada, fecha de registro y privacidad. Nunca incluye
+email, credenciales ni estado administrativo. Una cuenta inexistente, suspendida
+o eliminada responde `404`. Mobile no consume esta ruta directamente;
+`post-service` la usa al construir `GET /profiles/{id}`.
+
+El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
+compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
+se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
+producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
+para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
 
 ### Bloqueo administrativo (#54/#162)
 
@@ -541,30 +602,6 @@ Quién puede actuar sobre quién (una violación devuelve `403`):
 |---|---|---|---|---|
 | `MODERATOR` | ✅ | ❌ | ❌ | ❌ |
 | `SUPERADMIN` | ✅ | ✅ | ❌ (sin decidir, falla cerrado) | ❌ |
-
-Las imágenes se validan por su firma binaria y se transfieren al storage mediante
-streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
-producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
-
-Las URLs de avatar y portada se emiten bajo el prefijo `MEDIA_PUBLIC_PREFIX` (por
-defecto `/media`): `{prefijo}/{clave}`, y `{prefijo}/default-avatar.svg` cuando no
-existe avatar. Detrás del API Gateway se configura `/api/identity/media`; el Gateway
-quita ese prefijo y el servicio sigue sirviendo los archivos en `/media/...`. El
-valor debe empezar con `/` o con `http(s)://`; si no, el servicio no arranca. El
-contrato completo está en `docs/specs/191-url-publica-de-media.md` de `udesa-x`.
-
-Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
-`X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,
-display name, bio, avatar, portada, fecha de registro y privacidad. Nunca incluye
-email, credenciales ni estado administrativo. Una cuenta inexistente, suspendida
-o eliminada responde `404`. Mobile no consume esta ruta directamente;
-`post-service` la usa al construir `GET /profiles/{id}`.
-
-El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
-compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
-se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
-producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
-para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
 
 ### Filtrado de bloqueados en búsqueda
 

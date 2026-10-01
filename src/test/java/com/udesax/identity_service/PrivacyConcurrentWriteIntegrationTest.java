@@ -159,7 +159,7 @@ class PrivacyConcurrentWriteIntegrationTest {
 
         CountDownLatch avatarReadUser = new CountDownLatch(1);
         CountDownLatch releaseAvatar = new CountDownLatch(1);
-        when(imageStorage.store(any(), anyLong(), anyString())).thenAnswer(inv -> {
+        when(imageStorage.store(any(), anyLong(), anyLong(), anyString())).thenAnswer(inv -> {
             avatarReadUser.countDown();
             releaseAvatar.await(10, TimeUnit.SECONDS);
             return "avatar-key.png";
