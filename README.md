@@ -1,11 +1,13 @@
 # Identity Service
 
+[![Cobertura del gate](https://github.com/tds-gx-2s2026/identity-service/raw/badges/coverage.svg)](https://github.com/tds-gx-2s2026/identity-service/actions/workflows/ci.yml)
+
 Microservicio Spring Boot de identidad y autenticacion, respaldado por PostgreSQL.
 
-Mientras el servicio no este desplegado en AWS, cada integrante del equipo puede
-ejecutar la aplicacion y PostgreSQL con Docker Compose siguiendo esta guia. Cuando
-exista el entorno en AWS, la aplicacion usara Amazon RDS mediante variables de
-entorno y no sera necesario levantar la base local para trabajar contra ese entorno.
+Para desarrollo, cada integrante del equipo puede ejecutar la aplicacion y
+PostgreSQL con Docker Compose siguiendo esta guia. En el entorno desplegado
+(EKS, namespace `tds-group-2`) la base es un PostgreSQL de Neon; ver
+[Despliegue en Kubernetes](#despliegue-en-kubernetes).
 
 ## Como levantar el proyecto localmente
 
@@ -247,6 +249,39 @@ Variables relacionadas:
 - `DELETION_RECONCILE_ENABLED`: permite apagar el barrido (por defecto, `true`).
   Los tests lo desactivan para que el scheduler no interfiera entre contextos.
 
+### Cambio de privacidad y propagación
+
+`PATCH /users/me/privacy` permite modificar la privacidad de la cuenta (`isPrivate`).
+Ante un pase de privada a pública, el cambio se confirma y persiste de forma inmediata
+en Identity, respondiendo `200` con el estado persistido (`isPrivate=false`),
+independientemente del estado de `social-service`. La llamada remota a Social
+(`POST {SOCIAL_SERVICE_URL}/internal/users/{id}/accept-pending-follows`) ocurre
+**después** de confirmar la transacción local, nunca dentro de ella.
+
+Si Social responde exitosamente (2xx), la marca de propagación se limpia. Si Social está caído,
+devuelve 5xx o excede el timeout, la privacidad permanece confirmada como pública en Identity,
+se registra un `WARN` y el estado pendiente queda registrado en la columna
+`pending_follows_sync_requested_at`.
+
+Un barrido periódico de reconciliación reintenta la aceptación de follows para todas las
+cuentas activas y públicas que tengan la marca pendiente, sin límite de reintentos
+(el endpoint en Social es idempotente). Si la cuenta vuelve a ser privada antes de que
+Social responda, la marca se limpia inmediatamente (`pending_follows_sync_requested_at = NULL`),
+evitando que el barrido acepte solicitudes creadas mientras la cuenta volvió a ser privada.
+
+Carrera residual (aceptada): existe una pequeña ventana de tiempo durante la llamada remota en
+la que si la cuenta pasa a privada y un tercero envía una solicitud, dicha solicitud podría ser
+aceptada si el `accept-pending-follows` todavía estaba en curso. Cerrar esta ventana exigiría
+bloquear la fila durante la llamada remota, lo cual se descarta para evitar retener conexiones.
+
+La entidad `User` usa `@DynamicUpdate`: cada `UPDATE` escribe sólo las columnas modificadas. Así, una escritura concurrente sobre otro campo del usuario (por ejemplo, subir el avatar) que había leído el usuario antes de un cambio a privada no vuelve a dejar `is_private=false` ni la marca pendiente.
+
+Variables relacionadas:
+
+- `PRIVACY_RECONCILE_INTERVAL_MS`: período del barrido de reconciliación en milisegundos (por defecto, `60000`).
+- `PRIVACY_RECONCILE_ENABLED`: permite habilitar o deshabilitar el barrido periódico (por defecto, `true`).
+  Los tests lo desactivan (`false`) para evitar interferencias entre contextos.
+
 ### Problemas comunes
 
 - `no configuration file provided`: la terminal no esta ubicada dentro de la
@@ -366,33 +401,48 @@ El workflow `.github/workflows/ci.yml` corre en cada **Pull Request** y en cada
 Ambos jobs suben sus reportes con `if: always()`, de modo que quedan
 disponibles como artifacts de la corrida **incluso cuando el pipeline falla**.
 
+En cada push a `main` que pasa el gate, un tercer job, **Coverage badge**,
+publica en la rama `badges` el badge del principio de este README. Muestra el
+número del gate, el mismo que imprime el resumen del job: instrucciones
+cubiertas de la lógica de negocio, con las mismas exclusiones que
+`jacoco:check`. Lo calcula `.github/scripts/jacoco-gate-coverage.sh`. Es el
+único job con permiso de escritura, y los PRs no actualizan el badge
+(udesa-x#220). Los scripts del badge tienen tests (`.github/scripts/*.test.sh`)
+que corren en el job unit de cada PR.
+
 `main` debe configurarse con proteccion de rama exigiendo que ambos checks
 —*Unit tests + coverage gate* e *Integration tests*— pasen antes de poder
 mergear (**Settings → Branches** en GitHub; requiere permisos de admin de la
 organizacion y no lo resuelve el workflow por si solo).
 
-## Despliegue en AWS
+## Despliegue en Kubernetes
 
-Usar Amazon RDS for PostgreSQL dentro de subredes privadas. El servicio debe
-recibir las siguientes variables desde el entorno (idealmente, la credencial
-desde AWS Secrets Manager):
+El servicio corre en el cluster EKS `tds-cluster` (namespace `tds-group-2`). Los
+manifiestos viven en `k8s/` y los aplica el pipeline de CD: `configmap.yaml`,
+`secret.template.yaml` (renderizado con `envsubst` desde GitHub Secrets),
+`deployment.yaml` y `service.yaml`. El namespace, el Ingress y el ServiceAccount
+de S3 viven en [`udesa-x/k8s/`](https://github.com/tds-gx-2s2026/udesa-x/tree/main/k8s)
+y los aplica un docente.
 
-- `DB_HOST`: endpoint de RDS, sin puerto.
-- `DB_PORT`: normalmente `5432`.
-- `DB_NAME`: nombre de la base.
-- `DB_USERNAME` y `DB_PASSWORD`: credenciales de la aplicacion.
-- `DB_POOL_SIZE`: maximo de conexiones de esta instancia del servicio.
-
-Tambien se puede definir `DATABASE_URL` con la URL JDBC completa; por ejemplo:
-
-```text
-jdbc:postgresql://mi-instancia.xxxxxx.us-east-1.rds.amazonaws.com:5432/identity_db?sslmode=require
-```
-
-El security group de RDS debe aceptar el puerto 5432 solamente desde el
-security group del servicio (ECS/EKS/EC2), nunca desde todo Internet. En
-produccion se recomienda habilitar cifrado, backups automaticos, Multi-AZ segun
-la criticidad y proteccion contra borrado.
+- **Imagen**: `172786533418.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/identity-service:latest`
+  con `imagePullPolicy: Always`; el pipeline además pushea el SHA del commit como tag.
+- **Base de datos**: PostgreSQL en Neon (endpoint directo, sin pooler). La
+  conexión llega por `DATABASE_URL` (URL JDBC con `sslmode=require`),
+  `DB_USERNAME` y `DB_PASSWORD`, los tres como GitHub Secrets. Flyway aplica las
+  migraciones al arrancar.
+- **SMTP**: Gmail (`smtp.gmail.com:587`, STARTTLS) con la cuenta
+  `tds.g2.2s2026.noreply@gmail.com`; la App Password va en el GitHub Secret
+  `MAIL_PASSWORD`.
+- **Media**: S3 (bucket `tds-group-2-assets`, prefijo `identity/`) con
+  credenciales de IRSA a través del ServiceAccount `tds-group-2-s3-sa`. Requiere
+  el código de identity#46; hasta entonces la imagen guarda en el disco del
+  contenedor.
+- **Probes**: `startupProbe` TCP de hasta 150 s (Spring + Flyway tardan ~1 min
+  con 0.5 CPU), liveness TCP y readiness sobre `/actuator/health` con
+  `timeoutSeconds: 3`.
+- **Recursos**: requests `100m / 128Mi`, limits `500m / 512Mi`, con
+  `-XX:MaxRAMPercentage=60.0` para que la JVM dimensione el heap contra el límite
+  del contenedor.
 
 Cada cambio futuro del esquema debe agregarse como una nueva migracion (`V2__...sql`,
 `V3__...sql`, etc.); una migracion ya aplicada no se edita.
@@ -432,6 +482,69 @@ forma que `/auth/login`), reservado a cuentas con rol `MODERATOR` o `SUPERADMIN`
 Este endpoint expone el contrato de backend de la historia de administradores; el
 ruteo exclusivo por API Gateway y la restricción de origen quedan a cargo de esa
 capa (ver issue de alineación de Gateway).
+
+Las imágenes se validan por su firma binaria y se transfieren al storage mediante streams, sin cargar la imagen completa en memoria (con S3 se envían con largo conocido).
+
+El almacenamiento se configura mediante `MEDIA_STORAGE` (spec #222):
+- `local` (por defecto): guarda los archivos en el disco local bajo `MEDIA_ROOT`
+  (por defecto `./data/media`).
+- `s3`: guarda, lee y borra objetos en un bucket privado de AWS S3 detrás de la
+  interfaz `ImageStorage`. Autentica mediante la cadena de credenciales por defecto
+  del SDK de AWS (IRSA en EKS vía ServiceAccount y `sts`, sin credenciales estáticas ni access keys).
+
+Variables de configuración de S3 (`app.media.s3.*`):
+- `MEDIA_S3_BUCKET`: nombre del bucket S3 (obligatorio cuando `MEDIA_STORAGE=s3`).
+- `MEDIA_S3_PREFIX`: prefijo de objetos en el bucket (por defecto `identity/`). No
+  puede estar vacío, no puede comenzar con `/`, ni contener segmentos `..`; se normaliza
+  con `/` final. La clave almacenada en base de datos (`avatarKey`, `headerKey`) no
+  incluye el prefijo.
+- `AWS_REGION`: región AWS (obligatoria con `s3`, ej. `us-east-2`).
+- `MEDIA_S3_ENDPOINT`: endpoint override opcional para desarrollo local o emuladores
+  (URI `http` o `https` válida).
+- `MEDIA_S3_FORCE_PATH_STYLE`: `true` o `false` (por defecto `false`).
+
+Cualquier valor inválido impide el arranque del servicio informando el nombre de
+la variable infractora.
+
+Ciclo de vida y limpieza transaccional (D8, D10):
+- Al actualizar foto de perfil o portada, el nuevo objeto se sube y se programa su
+  borrado en caso de rollback (`afterCompletion`). El objeto anterior se borra
+  únicamente tras un commit exitoso (`afterCommit`).
+- Al eliminar avatar o portada, o al eliminar la cuenta (`deleteAccount`), los
+  borrados en el storage se ejecutan recién post-commit fuera del lock y de la
+  transacción de base de datos.
+- Si un borrado posterior al commit falla, se registra una advertencia `WARN` con la
+  clave y la causa en los logs y no se propaga el error (la transacción ya terminó).
+  El ciclo de vida opera por borrado explícito sin reglas de lifecycle ni versionado
+  en S3; los objetos huérfanos eventuales constituyen un riesgo aceptado.
+
+Códigos de error en `GET /media/{key}`:
+- Clave inexistente o inválida (no acorde a `{uuid}.(jpg|png)`): `404` sin cuerpo, con cualquier `Accept`.
+- Almacenamiento no disponible: `503` sin cuerpo, con cualquier `Accept`.
+
+`PUT /users/me/avatar` y `PUT /users/me/header` responden `503` con `{"error": "Almacenamiento de imágenes no disponible"}` si el storage no está disponible o hay colisión de clave; reintentar genera una clave nueva.
+
+Una imagen inexistente responde 404 (antes 400), también con storage local.
+
+Las URLs de avatar y portada se emiten bajo el prefijo `MEDIA_PUBLIC_PREFIX` (por
+defecto `/media`): `{prefijo}/{clave}`, y `{prefijo}/default-avatar.svg` cuando no
+existe avatar. Detrás del API Gateway se configura `/api/identity/media`; el Gateway
+quita ese prefijo y el servicio sigue sirviendo los archivos en `/media/...`. El
+valor debe empezar con `/` o con `http(s)://`; si no, el servicio no arranca. El
+contrato completo está en `docs/specs/191-url-publica-de-media.md` de `udesa-x`.
+
+Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
+`X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,
+display name, bio, avatar, portada, fecha de registro y privacidad. Nunca incluye
+email, credenciales ni estado administrativo. Una cuenta inexistente, suspendida
+o eliminada responde `404`. Mobile no consume esta ruta directamente;
+`post-service` la usa al construir `GET /profiles/{id}`.
+
+El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
+compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
+se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
+producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
+para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
 
 ### Bloqueo administrativo (#54/#162)
 
@@ -484,30 +597,6 @@ recibe `403` (CA.2). Descarga `usuarios.csv` como adjunto, con `Cache-Control: n
 - Seguridad: toda celda va entre comillas, y la que empieza con `=`, `+`, `-`, `@`, tab
   o CR se prefija con `'` (regla OWASP contra inyección de fórmulas). Por eso los
   handles salen como `'@ana`.
-
-Las imágenes se validan por su firma binaria y se transfieren al storage mediante
-streams. En desarrollo se guardan bajo `MEDIA_ROOT` (por defecto `./data/media`); en
-producción se puede reemplazar `ImageStorage` por un adaptador S3 sin cambiar la API.
-
-Las URLs de avatar y portada se emiten bajo el prefijo `MEDIA_PUBLIC_PREFIX` (por
-defecto `/media`): `{prefijo}/{clave}`, y `{prefijo}/default-avatar.svg` cuando no
-existe avatar. Detrás del API Gateway se configura `/api/identity/media`; el Gateway
-quita ese prefijo y el servicio sigue sirviendo los archivos en `/media/...`. El
-valor debe empezar con `/` o con `http(s)://`; si no, el servicio no arranca. El
-contrato completo está en `docs/specs/191-url-publica-de-media.md` de `udesa-x`.
-
-Para composición entre servicios, `GET /internal/users/{id}/profile` requiere
-`X-Internal-Api-Key` y devuelve únicamente la proyección pública: id, username,
-display name, bio, avatar, portada, fecha de registro y privacidad. Nunca incluye
-email, credenciales ni estado administrativo. Una cuenta inexistente, suspendida
-o eliminada responde `404`. Mobile no consume esta ruta directamente;
-`post-service` la usa al construir `GET /profiles/{id}`.
-
-El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
-compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
-se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
-producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
-para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
 
 ### Filtrado de bloqueados en búsqueda
 

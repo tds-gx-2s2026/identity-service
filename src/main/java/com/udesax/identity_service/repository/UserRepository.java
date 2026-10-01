@@ -5,9 +5,11 @@ import com.udesax.identity_service.entity.AccountStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -101,4 +103,19 @@ public interface UserRepository extends JpaRepository<User, UUID> {
               AND (u.socialPropagatedAt IS NULL OR u.postPropagatedAt IS NULL)
             """)
     List<User> findByStatusAndPropagationIncomplete(@Param("status") AccountStatus status);
+
+    @Query("""
+            SELECT u.id FROM User u
+            WHERE u.status = :status
+              AND u.isPrivate = false
+              AND u.pendingFollowsSyncRequestedAt IS NOT NULL
+            """)
+    List<UUID> findIdsWithPendingFollowsSync(@Param("status") AccountStatus status);
+
+    @Modifying
+    @Query("""
+            UPDATE User u SET u.pendingFollowsSyncRequestedAt = NULL
+            WHERE u.id = :id AND u.pendingFollowsSyncRequestedAt = :requestedAt
+            """)
+    int clearPendingFollowsSync(@Param("id") UUID id, @Param("requestedAt") Instant requestedAt);
 }

@@ -1,10 +1,9 @@
 package com.udesax.identity_service.service;
 
+import com.udesax.identity_service.exception.ImageNotFoundException;
 import com.udesax.identity_service.exception.InvalidImageException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
-import org.springframework.stereotype.Service;
 
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -12,20 +11,18 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.UUID;
 
-@Service
 public class LocalImageStorage implements ImageStorage {
     private final Path root;
 
-    public LocalImageStorage(@Value("${app.media.root:./data/media}") String root) {
+    public LocalImageStorage(String root) {
         this.root = Path.of(root).toAbsolutePath().normalize();
     }
 
     @Override
-    public String store(InputStream stream, long maxBytes, String extension) throws IOException {
+    public String store(InputStream stream, long contentLength, long maxBytes, String extension) throws IOException {
         Files.createDirectories(root);
-        String key = UUID.randomUUID() + "." + extension;
+        String key = ImageKeys.newKey(extension);
         Path target = resolve(key);
         try (InputStream limited = new SizeLimitedInputStream(stream, maxBytes)) {
             Files.copy(limited, target, StandardCopyOption.REPLACE_EXISTING);
@@ -38,9 +35,12 @@ public class LocalImageStorage implements ImageStorage {
 
     @Override
     public Resource load(String key) {
+        if (!ImageKeys.isValid(key)) {
+            throw new ImageNotFoundException("Imagen no encontrada");
+        }
         Path file = resolve(key);
         if (!Files.isRegularFile(file)) {
-            throw new InvalidImageException("Imagen no encontrada");
+            throw new ImageNotFoundException("Imagen no encontrada");
         }
         return new FileSystemResource(file);
     }
