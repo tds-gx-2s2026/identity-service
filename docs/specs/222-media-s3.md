@@ -318,9 +318,9 @@ La integración (`docker compose run --rm integration-tests`) necesita Docker y 
 | Clave | Env var | Valor |
 |---|---|---|
 | `media-storage` | `MEDIA_STORAGE` | `s3` |
-| `media-s3-bucket` | `MEDIA_S3_BUCKET` | bucket del grupo (mismo que post, por ejemplo `tds-group-2-media`) |
+| `s3-bucket-name` | `MEDIA_S3_BUCKET` | `tds-group-2-assets` (el mismo que post) |
 | `media-s3-prefix` | `MEDIA_S3_PREFIX` | `identity/` |
-| `aws-region` | `AWS_REGION` | `us-east-2` |
+| `s3-region` | `AWS_REGION` | `us-east-2` |
 
 `media-root` deja de usarse con `s3`.
 
