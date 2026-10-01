@@ -603,6 +603,24 @@ Quién puede actuar sobre quién (una violación devuelve `403`):
 | `MODERATOR` | ✅ | ❌ | ❌ | ❌ |
 | `SUPERADMIN` | ✅ | ✅ | ❌ (sin decidir, falla cerrado) | ❌ |
 
+#### Exportar usuarios a CSV (#57/#169)
+
+`GET /admin/users/export?q=&status=` es **exclusivo de `SUPERADMIN`**: un `MODERATOR`
+recibe `403` (CA.2). Descarga `usuarios.csv` como adjunto, con `Cache-Control: no-store`.
+
+- `q` (opcional): texto parcial, sin distinguir mayúsculas, sobre email o handle. Los
+  caracteres `%` y `_` se toman literales. Más de 320 caracteres devuelve `400`.
+- `status` (opcional): `ACTIVE` o `SUSPENDED`. Sin `status` se exportan ambos. Las
+  cuentas eliminadas nunca se exportan, porque el usuario pidió borrar su información
+  (E.1 H4), y `status=DELETED` devuelve `400`.
+- Formato: RFC 4180 en UTF-8 con BOM (para que Excel muestre bien los acentos), fin de
+  línea CRLF y columnas `ID`, `Handle`, `Email`, `Estado` y `Fecha de Registro` (CA.1).
+  El estado usa los valores de la API y la fecha es ISO-8601 en UTC. Filas en orden de
+  registro.
+- Seguridad: toda celda va entre comillas, y la que empieza con `=`, `+`, `-`, `@`, tab
+  o CR se prefija con `'` (regla OWASP contra inyección de fórmulas). Por eso los
+  handles salen como `'@ana`.
+
 ### Filtrado de bloqueados en búsqueda
 
 `GET /users/search` excluye a los usuarios bloqueados en cualquiera de las dos

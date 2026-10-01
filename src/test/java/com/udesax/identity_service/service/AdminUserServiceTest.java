@@ -6,6 +6,7 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.exception.InvalidAdminLookupException;
 import com.udesax.identity_service.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -298,6 +300,74 @@ class AdminUserServiceTest {
                 .isInstanceOf(InvalidAdminLookupException.class);
         assertThatThrownBy(() -> service.lookup(null))
                 .isInstanceOf(InvalidAdminLookupException.class);
+    }
+
+    // --- exportacion CSV (#169) ---
+
+    @Test
+    void superadminExportaCuentasActivasYSuspendidasSinFiltro() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+        List<User> expected = List.of(user(Role.USER, AccountStatus.ACTIVE));
+        when(userRepository.findForAdminExport(
+                List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%")).thenReturn(expected);
+
+        assertThat(service.export(superadmin.getId(), null, null)).isSameAs(expected);
+        assertThat(service.export(superadmin.getId(), "   ", "  ")).isSameAs(expected);
+    }
+
+    @Test
+    void elFiltroDeTextoEsParcialSinMayusculasYEscapaComodines() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+
+        service.export(superadmin.getId(), "  An_A%\\  ", null);
+
+        verify(userRepository).findForAdminExport(
+                List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%an\\_a\\%\\\\%");
+    }
+
+    @Test
+    void elFiltroDeEstadoAceptaActiveOSuspended() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+
+        service.export(superadmin.getId(), null, "suspended");
+
+        verify(userRepository).findForAdminExport(List.of(AccountStatus.SUSPENDED), "%");
+    }
+
+    @Test
+    void lasCuentasEliminadasNoSeExportanNiPidiendolas() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+
+        assertThatThrownBy(() -> service.export(superadmin.getId(), null, "DELETED"))
+                .isInstanceOf(InvalidAdminExportFilterException.class);
+        assertThatThrownBy(() -> service.export(superadmin.getId(), null, "cualquiera"))
+                .isInstanceOf(InvalidAdminExportFilterException.class);
+        verify(userRepository, never()).findForAdminExport(any(), any());
+    }
+
+    @Test
+    void unTextoDeFiltroDemasiadoLargoEsInvalido() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+
+        assertThatThrownBy(() -> service.export(superadmin.getId(), "a".repeat(321), null))
+                .isInstanceOf(InvalidAdminExportFilterException.class);
+        verify(userRepository, never()).findForAdminExport(any(), any());
+    }
+
+    @Test
+    void soloUnSuperadminActivoPuedeExportar() {
+        for (User actor : List.of(
+                user(Role.MODERATOR, AccountStatus.ACTIVE),
+                user(Role.USER, AccountStatus.ACTIVE),
+                user(Role.SUPERADMIN, AccountStatus.SUSPENDED))) {
+            persisted(actor);
+            assertThatThrownBy(() -> service.export(actor.getId(), null, null))
+                    .isInstanceOf(AdminActionForbiddenException.class);
+        }
+        UUID unknown = UUID.randomUUID();
+        assertThatThrownBy(() -> service.export(unknown, null, null))
+                .isInstanceOf(AdminActionForbiddenException.class);
+        verify(userRepository, never()).findForAdminExport(any(), any());
     }
 
     private void assertForbiddenSuspension(Role actorRole, Role targetRole) {

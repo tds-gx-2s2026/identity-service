@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -52,12 +53,22 @@ public class SecurityConfig {
                         .requestMatchers("/auth/**", "/actuator/**", "/media/**").permitAll()
                         .requestMatchers("/internal/**").hasRole("SERVICE")
                         // Rol actual de Identity (el filtro JWT lo lee de la base, no del token).
+                        // La exportacion (#169) es exclusiva de SUPERADMIN: va antes del comodin.
+                        .requestMatchers("/admin/users/export").hasRole("SUPERADMIN")
                         // La gestion de administradores (#50) es exclusiva de SUPERADMIN: va antes del comodin.
                         .requestMatchers("/admin/admins", "/admin/admins/**").hasRole("SUPERADMIN")
                         .requestMatchers("/admin/**").hasAnyRole("MODERATOR", "SUPERADMIN")
                         .anyRequest().authenticated())
-                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(
-                        (request, response, exception) -> response.sendError(HttpStatus.UNAUTHORIZED.value())))
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(
+                                (request, response, exception) -> response.sendError(HttpStatus.UNAUTHORIZED.value()))
+                        // El 403 se escribe directo: con sendError el contenedor reenvía a /error,
+                        // donde el filtro JWT no corre, y el request termina como anónimo en 401.
+                        .accessDeniedHandler((request, response, exception) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.getWriter().write("{\"error\":\"Acceso denegado\"}");
+                        }))
                 .addFilterBefore(new JwtAuthenticationFilter(accessTokenValidationService),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new InternalApiKeyAuthenticationFilter(internalApiKey),
