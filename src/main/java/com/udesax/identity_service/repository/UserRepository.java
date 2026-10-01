@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -74,6 +75,22 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("blockedIds") List<UUID> blockedIds,
             @Param("limit") int limit,
             @Param("offset") int offset);
+
+    /**
+     * Exportación CSV del Backoffice (#169): usuarios en los estados pedidos cuyo
+     * email o handle contiene el patrón, en orden de registro. El patrón llega ya
+     * escapado (ESCAPE '\') y en minúsculas; "%" no filtra.
+     */
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.status IN :statuses
+              AND ( LOWER(u.email) LIKE :pattern ESCAPE '\\'
+                    OR u.usernameNormalized LIKE :pattern ESCAPE '\\' )
+            ORDER BY u.createdAt ASC, u.id ASC
+            """)
+    List<User> findForAdminExport(
+            @Param("statuses") Collection<AccountStatus> statuses,
+            @Param("pattern") String pattern);
 
     /**
      * Find users with incomplete deletion propagation.

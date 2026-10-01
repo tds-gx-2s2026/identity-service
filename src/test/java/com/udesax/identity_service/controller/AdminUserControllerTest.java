@@ -7,11 +7,13 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.exception.InvalidAdminLookupException;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AccessTokenValidationService;
 import com.udesax.identity_service.service.AdminUserService;
 import com.udesax.identity_service.service.AuthenticatedSession;
+import com.udesax.identity_service.service.UserCsvExporter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -22,20 +24,24 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AdminUserController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, UserCsvExporter.class})
 class AdminUserControllerTest {
 
     private static final UUID ADMIN_ID = UUID.randomUUID();
@@ -178,6 +184,54 @@ class AdminUserControllerTest {
         mvc.perform(get("/admin/users/lookup").param("q", "@nadie").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/admin/users/lookup").param("q", "").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isBadRequest());
+    }
+
+    // --- exportacion CSV (#169) ---
+
+    @Test
+    void exportarSinTokenDevuelve401() throws Exception {
+        mvc.perform(get("/admin/users/export")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void moderadorYUsuarioRegularRecibenForbiddenAlExportar() throws Exception {
+        for (Role role : new Role[] {Role.MODERATOR, Role.USER}) {
+            authenticatedAs(role);
+            mvc.perform(get("/admin/users/export").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value("Acceso denegado"));
+        }
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void superadminDescargaElCsvComoAdjuntoSinCache() throws Exception {
+        authenticatedAs(Role.SUPERADMIN);
+        User user = target(AccountStatus.ACTIVE);
+        user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
+        when(adminUserService.export(ADMIN_ID, "ana", "ACTIVE")).thenReturn(List.of(user));
+
+        byte[] body = mvc.perform(get("/admin/users/export").param("q", "ana").param("status", "ACTIVE")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8"))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"usuarios.csv\""))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        assertThat(new String(body, StandardCharsets.UTF_8))
+                .startsWith("﻿\"ID\",\"Handle\",\"Email\",\"Estado\",\"Fecha de Registro\"\r\n")
+                .contains("\"" + TARGET_ID + "\",\"'@ana\",\"ana@udesa.edu.ar\",\"ACTIVE\",\"2026-08-13T15:04:05Z\"");
+    }
+
+    @Test
+    void filtroInvalidoAlExportarDevuelve400() throws Exception {
+        authenticatedAs(Role.SUPERADMIN);
+        when(adminUserService.export(ADMIN_ID, null, "DELETED")).thenThrow(new InvalidAdminExportFilterException());
+
+        mvc.perform(get("/admin/users/export").param("status", "DELETED").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isBadRequest());
     }
 
