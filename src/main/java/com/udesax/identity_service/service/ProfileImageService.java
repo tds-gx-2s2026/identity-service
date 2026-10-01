@@ -19,6 +19,7 @@ public class ProfileImageService {
     private final UserService userService;
     private final UserRepository userRepository;
     private final ImageStorage storage;
+    private final ImageCleanup imageCleanup;
 
     @Transactional
     public User updateAvatar(UUID userId, MultipartFile file) {
@@ -33,17 +34,21 @@ public class ProfileImageService {
     @Transactional
     public User deleteAvatar(UUID userId) {
         User user = userService.activeUser(userId);
-        storage.delete(user.getAvatarKey());
+        String previous = user.getAvatarKey();
         user.setAvatarKey(null);
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        imageCleanup.deleteAfterCommit(previous);
+        return saved;
     }
 
     @Transactional
     public User deleteHeader(UUID userId) {
         User user = userService.activeUser(userId);
-        storage.delete(user.getHeaderKey());
+        String previous = user.getHeaderKey();
         user.setHeaderKey(null);
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        imageCleanup.deleteAfterCommit(previous);
+        return saved;
     }
 
     private User update(UUID userId, MultipartFile file, boolean avatar) {
@@ -55,7 +60,8 @@ public class ProfileImageService {
         try (var validationStream = file.getInputStream()) {
             String extension = ImageContentValidator.validate(validationStream, max);
             try (var storageStream = file.getInputStream()) {
-                newKey = storage.store(storageStream, max, extension);
+                newKey = storage.store(storageStream, file.getSize(), max, extension);
+                imageCleanup.deleteOnRollback(newKey);
             }
         } catch (IOException exception) {
             throw new InvalidImageException("No se pudo procesar la imagen");
@@ -63,7 +69,7 @@ public class ProfileImageService {
         String previous = avatar ? user.getAvatarKey() : user.getHeaderKey();
         if (avatar) user.setAvatarKey(newKey); else user.setHeaderKey(newKey);
         User saved = userRepository.save(user);
-        storage.delete(previous);
+        imageCleanup.deleteAfterCommit(previous);
         return saved;
     }
 

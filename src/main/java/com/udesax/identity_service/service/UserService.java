@@ -47,7 +47,7 @@ public class UserService {
     private final VerificationEmailSender verificationEmailSender;
     private final RefreshTokenService refreshTokenService;
     private final AuthSessionService authSessionService;
-    private final ImageStorage imageStorage;
+    private final ImageCleanup imageCleanup;
 
     public User register(String email, String rawPassword, String username, String displayName,
             boolean termsAccepted) {
@@ -172,8 +172,8 @@ public class UserService {
         }
         authSessionService.revokeAllForUser(userId);
         refreshTokenService.revokeAllForUser(userId);
-        imageStorage.delete(user.getAvatarKey());
-        imageStorage.delete(user.getHeaderKey());
+        imageCleanup.deleteAfterCommit(user.getAvatarKey());
+        imageCleanup.deleteAfterCommit(user.getHeaderKey());
         user.setStatus(AccountStatus.DELETED);
         user.setBio(null);
         user.setAvatarKey(null);
