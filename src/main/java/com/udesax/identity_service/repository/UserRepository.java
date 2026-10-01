@@ -2,6 +2,7 @@ package com.udesax.identity_service.repository;
 
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.Role;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -35,6 +36,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.passwordResetToken = :token")
     Optional<User> findByPasswordResetTokenForUpdate(@Param("token") String token);
+
+    /** Cuentas administrativas para el panel de #50, sin las eliminadas. */
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.role IN :roles AND u.status <> :excludedStatus
+            ORDER BY u.email
+            """)
+    List<User> findAdministrators(@Param("roles") List<Role> roles,
+            @Param("excludedStatus") AccountStatus excludedStatus);
 
     /**
      * Búsqueda de usuarios ACTIVE por handle o display name, parcial y

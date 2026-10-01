@@ -81,6 +81,12 @@ public class User {
     @Column(name = "admin_locked_until")
     private Instant adminLockedUntil;
 
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
+
+    @Column(name = "temporary_password_expires_at")
+    private Instant temporaryPasswordExpiresAt;
+
     @Column(name = "failed_password_change_attempts", nullable = false)
     private int failedPasswordChangeAttempts = 0;
 

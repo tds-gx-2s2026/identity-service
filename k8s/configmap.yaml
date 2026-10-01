@@ -26,3 +26,6 @@ data:
   social-service-url: "http://social-service:8000"
   post-service-url: "http://post-service:3000"
   media-public-prefix: "/api/identity/media"
+  # Dominios autorizados para el alta de administradores (#50, CA.4), separados
+  # por coma. Vacío = sin restricción institucional.
+  admin-allowed-email-domains: ""

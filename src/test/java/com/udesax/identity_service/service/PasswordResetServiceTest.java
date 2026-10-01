@@ -169,6 +169,27 @@ class PasswordResetServiceTest {
     }
 
     @Test
+    void alResetearPorEmail_unAdminConTemporalPendienteYaNoDebeCambiarla() {
+        User user = new User();
+        user.setId(java.util.UUID.randomUUID());
+        user.setPasswordResetToken("token-valido");
+        user.setPasswordResetTokenExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
+        user.setPasswordHash("hash-temporal");
+        user.setMustChangePassword(true);
+        user.setTemporaryPasswordExpiresAt(Instant.now().plus(Duration.ofHours(3)));
+
+        when(userRepository.findByPasswordResetTokenForUpdate("token-valido")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("PasswordNueva123", "hash-temporal")).thenReturn(false);
+        when(passwordEncoder.encode("PasswordNueva123")).thenReturn("hash-nuevo");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        passwordResetService.resetPassword("token-valido", "PasswordNueva123");
+
+        assertThat(user.isMustChangePassword()).isFalse();
+        assertThat(user.getTemporaryPasswordExpiresAt()).isNull();
+    }
+
+    @Test
     void alPedirResetPorUsernameEncuentraLaCuenta() {
         User user = new User();
         user.setPasswordResetRequestCount(0);

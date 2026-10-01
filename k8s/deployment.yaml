@@ -46,6 +46,11 @@ spec:
                 configMapKeyRef:
                   name: identity-service-config
                   key: media-public-prefix
+            - name: ADMIN_ALLOWED_EMAIL_DOMAINS
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: admin-allowed-email-domains
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

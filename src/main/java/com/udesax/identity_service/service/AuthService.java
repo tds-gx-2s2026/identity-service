@@ -11,6 +11,12 @@ import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
+import com.udesax.identity_service.exception.InvalidPasswordException;
+import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
+import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
+import com.udesax.identity_service.exception.PasswordChangeRequiredException;
+import com.udesax.identity_service.exception.PasswordConfirmationMismatchException;
+import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
 import com.udesax.identity_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -39,7 +45,8 @@ public class AuthService {
     private final AuthSessionService authSessionService;
     private final AccessTokenValidationService accessTokenValidationService;
 
-    @Transactional(noRollbackFor = InvalidCredentialsException.class)
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, PasswordChangeRequiredException.class,
+            TemporaryPasswordExpiredException.class})
     public TokenPair login(String identifier, String rawPassword) {
         // 1. buscar usuario (email o username); no existe -> genérico
         User candidate = findByIdentifier(identifier)
@@ -69,7 +76,10 @@ public class AuthService {
             throw new EmailNotVerifiedException();
         }
 
-        // 6. éxito: resetear contador/lock y emitir tokens
+        // 6. contraseña temporal de admin pendiente: no se emiten tokens (#50)
+        requireNoPendingPasswordChange(user);
+
+        // 7. éxito: resetear contador/lock y emitir tokens
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
         userRepository.save(user);
@@ -79,8 +89,56 @@ public class AuthService {
     }
 
     @Transactional(noRollbackFor = {InvalidCredentialsException.class, AdminAccessRequiredException.class,
-            AccountLockedException.class})
+            AccountLockedException.class, PasswordChangeRequiredException.class,
+            TemporaryPasswordExpiredException.class})
     public TokenPair adminLogin(String identifier, String rawPassword) {
+        User user = verifyAdminCredentials(identifier, rawPassword);
+        requireNoPendingPasswordChange(user);
+
+        AuthSession session = authSessionService.create(user);
+        return issueTokens(user, session.getId());
+    }
+
+    /**
+     * Cambio obligatorio de la contraseña temporal (#50, CA.1). Es anónimo y
+     * comparte el bloqueo del login administrativo: la temporal es una
+     * credencial más y no puede probarse por fuerza bruta por esta vía.
+     */
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, AdminAccessRequiredException.class,
+            AccountLockedException.class, PasswordAlreadyChangedException.class,
+            TemporaryPasswordExpiredException.class, InvalidPasswordException.class,
+            PasswordConfirmationMismatchException.class, NewPasswordSameAsCurrentException.class})
+    public TokenPair changeTemporaryPassword(String identifier, String temporaryPassword,
+            String newPassword, String confirmNewPassword) {
+        User user = verifyAdminCredentials(identifier, temporaryPassword);
+        if (!user.isMustChangePassword()) {
+            throw new PasswordAlreadyChangedException();
+        }
+        if (isTemporaryPasswordExpired(user)) {
+            throw new TemporaryPasswordExpiredException();
+        }
+        PasswordPolicy.validate(newPassword);
+        if (!newPassword.equals(confirmNewPassword)) {
+            throw new PasswordConfirmationMismatchException();
+        }
+        if (newPassword.equals(temporaryPassword)) {
+            throw new NewPasswordSameAsCurrentException();
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setMustChangePassword(false);
+        user.setTemporaryPasswordExpiresAt(null);
+        userRepository.save(user);
+
+        AuthSession session = authSessionService.create(user);
+        return issueTokens(user, session.getId());
+    }
+
+    /**
+     * Lockout, contraseña, rol y estado del login administrativo. Devuelve el
+     * usuario bloqueado para escritura y con el contador admin ya reseteado.
+     */
+    private User verifyAdminCredentials(String identifier, String rawPassword) {
         User candidate = findByIdentifier(identifier)
                 .orElseThrow(InvalidCredentialsException::new);
         User user = userRepository.findByIdForUpdate(candidate.getId())
@@ -113,9 +171,26 @@ public class AuthService {
                 || user.getStatus() == AccountStatus.DELETED) {
             throw new AccountSuspendedException();
         }
+        return user;
+    }
 
-        AuthSession session = authSessionService.create(user);
-        return issueTokens(user, session.getId());
+    /**
+     * Con una contraseña temporal pendiente no se emiten tokens por ningún
+     * login (#50, D4): ni el administrativo ni el de la app.
+     */
+    private void requireNoPendingPasswordChange(User user) {
+        if (!user.isMustChangePassword()) {
+            return;
+        }
+        if (isTemporaryPasswordExpired(user)) {
+            throw new TemporaryPasswordExpiredException();
+        }
+        throw new PasswordChangeRequiredException();
+    }
+
+    private boolean isTemporaryPasswordExpired(User user) {
+        Instant expiresAt = user.getTemporaryPasswordExpiresAt();
+        return expiresAt == null || !expiresAt.isAfter(Instant.now());
     }
 
     @Transactional

@@ -9,6 +9,9 @@ import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
+import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
+import com.udesax.identity_service.exception.PasswordChangeRequiredException;
+import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.AccessTokenValidationService;
@@ -238,5 +241,69 @@ class AuthLoginControllerTest {
                         .content().string(""));
 
         verify(authService).logout("access");
+    }
+
+    // --- contraseña temporal (#50) ---
+
+    @Test
+    void adminLogin_conTemporalPendiente_devuelve403ConCodigo() throws Exception {
+        when(authService.adminLogin("mod@udesa.edu.ar", "Temporal1234abcd"))
+                .thenThrow(new PasswordChangeRequiredException());
+
+        mockMvc.perform(post("/auth/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest("mod@udesa.edu.ar", "Temporal1234abcd"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"))
+                .andExpect(jsonPath("$.error").value("Tenés que cambiar la contraseña temporal antes de ingresar."));
+    }
+
+    @Test
+    void adminLogin_conTemporalVencida_devuelve403ConCodigo() throws Exception {
+        when(authService.adminLogin("mod@udesa.edu.ar", "Temporal1234abcd"))
+                .thenThrow(new TemporaryPasswordExpiredException());
+
+        mockMvc.perform(post("/auth/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest("mod@udesa.edu.ar", "Temporal1234abcd"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEMPORARY_PASSWORD_EXPIRED"));
+    }
+
+    @Test
+    void cambioDeTemporal_esAnonimoYDevuelveTokens() throws Exception {
+        when(authService.changeTemporaryPassword("mod@udesa.edu.ar", "Temporal1234abcd",
+                "NuevaClave123", "NuevaClave123"))
+                .thenReturn(new TokenPair("access-jwt", "refresh-tok"));
+
+        mockMvc.perform(post("/auth/admin/first-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"mod@udesa.edu.ar\",\"temporaryPassword\":\"Temporal1234abcd\","
+                                + "\"newPassword\":\"NuevaClave123\",\"confirmNewPassword\":\"NuevaClave123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("access-jwt"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"));
+    }
+
+    @Test
+    void cambioDeTemporal_yaCambiada_devuelve409() throws Exception {
+        when(authService.changeTemporaryPassword(anyString(), anyString(), anyString(), anyString()))
+                .thenThrow(new PasswordAlreadyChangedException());
+
+        mockMvc.perform(post("/auth/admin/first-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"mod@udesa.edu.ar\",\"temporaryPassword\":\"Password123\","
+                                + "\"newPassword\":\"NuevaClave123\",\"confirmNewPassword\":\"NuevaClave123\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void cambioDeTemporal_camposVacios_devuelve400() throws Exception {
+        mockMvc.perform(post("/auth/admin/first-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"mod@udesa.edu.ar\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

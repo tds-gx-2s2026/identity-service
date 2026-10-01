@@ -510,6 +510,31 @@ relación con el bloqueo entre usuarios de social-service.
 Las tres rutas devuelven `{ id, username, email, displayName, role, status,
 suspensionReason, suspendedAt, suspendedBy }`.
 
+### Creación de administradores (#50)
+
+Contrato completo y decisiones en
+[`docs/specs/50-creacion-de-administradores.md`](docs/specs/50-creacion-de-administradores.md).
+Las rutas `/admin/admins/**` son exclusivas de `SUPERADMIN` (rol y estado leídos de la
+base); un `MODERATOR` recibe `403`.
+
+- `POST /admin/admins` con `{ email, username, displayName, role }` (`MODERATOR` o
+  `SUPERADMIN`): crea la cuenta y devuelve **una sola vez** una contraseña temporal
+  generada, que vence a las 24 h (`Cache-Control: no-store`). Un email o handle en uso
+  devuelve `409`; nunca se promueve una cuenta existente.
+- `GET /admin/admins`: lista los administradores con `mustChangePassword` y
+  `temporaryPasswordExpiresAt`.
+- `POST /admin/admins/{id}/temporary-password`: genera una nueva temporal para un admin
+  que todavía no la cambió (`409` si ya la cambió).
+- Con la temporal pendiente, `POST /auth/admin/login` y `POST /auth/login` no emiten
+  tokens: responden `403` con `code` `PASSWORD_CHANGE_REQUIRED` o
+  `TEMPORARY_PASSWORD_EXPIRED`.
+- `POST /auth/admin/first-password` (anónimo) con `{ identifier, temporaryPassword,
+  newPassword, confirmNewPassword }` cambia la temporal y devuelve el mismo par de
+  tokens que el login. Comparte el bloqueo del login administrativo.
+
+`ADMIN_ALLOWED_EMAIL_DOMAINS` (por ejemplo `udesa.edu.ar`, separados por coma) restringe
+el dominio del email de los nuevos administradores. Vacía, no hay restricción.
+
 Quién puede actuar sobre quién (una violación devuelve `403`):
 
 | Actor \ Objetivo | `USER` | `MODERATOR` | `SUPERADMIN` | Propia cuenta |
