@@ -434,9 +434,7 @@ y los aplica un docente.
   `tds.g2.2s2026.noreply@gmail.com`; la App Password va en el GitHub Secret
   `MAIL_PASSWORD`.
 - **Media**: S3 (bucket `tds-group-2-assets`, prefijo `identity/`) con
-  credenciales de IRSA a través del ServiceAccount `tds-group-2-s3-sa`. Requiere
-  el código de identity#46; hasta entonces la imagen guarda en el disco del
-  contenedor.
+  credenciales de IRSA a través del ServiceAccount `tds-group-2-s3-sa`.
 - **Probes**: `startupProbe` TCP de hasta 150 s (Spring + Flyway tardan ~1 min
   con 0.5 CPU), liveness TCP y readiness sobre `/actuator/health` con
   `timeoutSeconds: 3`.
