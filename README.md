@@ -2,10 +2,10 @@
 
 Microservicio Spring Boot de identidad y autenticacion, respaldado por PostgreSQL.
 
-Mientras el servicio no este desplegado en AWS, cada integrante del equipo puede
-ejecutar la aplicacion y PostgreSQL con Docker Compose siguiendo esta guia. Cuando
-exista el entorno en AWS, la aplicacion usara Amazon RDS mediante variables de
-entorno y no sera necesario levantar la base local para trabajar contra ese entorno.
+Para desarrollo, cada integrante del equipo puede ejecutar la aplicacion y
+PostgreSQL con Docker Compose siguiendo esta guia. En el entorno desplegado
+(EKS, namespace `tds-group-2`) la base es un PostgreSQL de Neon; ver
+[Despliegue en Kubernetes](#despliegue-en-kubernetes).
 
 ## Como levantar el proyecto localmente
 
@@ -371,28 +371,34 @@ disponibles como artifacts de la corrida **incluso cuando el pipeline falla**.
 mergear (**Settings → Branches** en GitHub; requiere permisos de admin de la
 organizacion y no lo resuelve el workflow por si solo).
 
-## Despliegue en AWS
+## Despliegue en Kubernetes
 
-Usar Amazon RDS for PostgreSQL dentro de subredes privadas. El servicio debe
-recibir las siguientes variables desde el entorno (idealmente, la credencial
-desde AWS Secrets Manager):
+El servicio corre en el cluster EKS `tds-cluster` (namespace `tds-group-2`). Los
+manifiestos viven en `k8s/` y los aplica el pipeline de CD: `configmap.yaml`,
+`secret.template.yaml` (renderizado con `envsubst` desde GitHub Secrets),
+`deployment.yaml` y `service.yaml`. El namespace, el Ingress y el ServiceAccount
+de S3 viven en [`udesa-x/k8s/`](https://github.com/tds-gx-2s2026/udesa-x/tree/main/k8s)
+y los aplica un docente.
 
-- `DB_HOST`: endpoint de RDS, sin puerto.
-- `DB_PORT`: normalmente `5432`.
-- `DB_NAME`: nombre de la base.
-- `DB_USERNAME` y `DB_PASSWORD`: credenciales de la aplicacion.
-- `DB_POOL_SIZE`: maximo de conexiones de esta instancia del servicio.
-
-Tambien se puede definir `DATABASE_URL` con la URL JDBC completa; por ejemplo:
-
-```text
-jdbc:postgresql://mi-instancia.xxxxxx.us-east-1.rds.amazonaws.com:5432/identity_db?sslmode=require
-```
-
-El security group de RDS debe aceptar el puerto 5432 solamente desde el
-security group del servicio (ECS/EKS/EC2), nunca desde todo Internet. En
-produccion se recomienda habilitar cifrado, backups automaticos, Multi-AZ segun
-la criticidad y proteccion contra borrado.
+- **Imagen**: `172786533418.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/identity-service:latest`
+  con `imagePullPolicy: Always`; el pipeline además pushea el SHA del commit como tag.
+- **Base de datos**: PostgreSQL en Neon (endpoint directo, sin pooler). La
+  conexión llega por `DATABASE_URL` (URL JDBC con `sslmode=require`),
+  `DB_USERNAME` y `DB_PASSWORD`, los tres como GitHub Secrets. Flyway aplica las
+  migraciones al arrancar.
+- **SMTP**: Gmail (`smtp.gmail.com:587`, STARTTLS) con la cuenta
+  `tds.g2.2s2026.noreply@gmail.com`; la App Password va en el GitHub Secret
+  `MAIL_PASSWORD`.
+- **Media**: S3 (bucket `tds-group-2-assets`, prefijo `identity/`) con
+  credenciales de IRSA a través del ServiceAccount `tds-group-2-s3-sa`. Requiere
+  el código de identity#46; hasta entonces la imagen guarda en el disco del
+  contenedor.
+- **Probes**: `startupProbe` TCP de hasta 150 s (Spring + Flyway tardan ~1 min
+  con 0.5 CPU), liveness TCP y readiness sobre `/actuator/health` con
+  `timeoutSeconds: 3`.
+- **Recursos**: requests `100m / 128Mi`, limits `500m / 512Mi`, con
+  `-XX:MaxRAMPercentage=60.0` para que la JVM dimensione el heap contra el límite
+  del contenedor.
 
 Cada cambio futuro del esquema debe agregarse como una nueva migracion (`V2__...sql`,
 `V3__...sql`, etc.); una migracion ya aplicada no se edita.

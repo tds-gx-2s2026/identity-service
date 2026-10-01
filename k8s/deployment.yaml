@@ -1,0 +1,172 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-service
+  namespace: tds-group-2
+  labels:
+    app: identity-service
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: identity-service
+  template:
+    metadata:
+      labels:
+        app: identity-service
+    spec:
+      serviceAccountName: tds-group-2-s3-sa
+      containers:
+        - name: identity-service
+          image: 172786533418.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/identity-service:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: internal-api-key
+            - name: SOCIAL_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: social-service-url
+            - name: POST_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: post-service-url
+            - name: MEDIA_PUBLIC_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: media-public-prefix
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: database-url
+            - name: DB_POOL_SIZE
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: db-pool-size
+            - name: DB_POOL_MIN_IDLE
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: db-pool-min-idle
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: db-username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: db-password
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: jwt-secret
+            - name: APP_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: app-base-url
+            - name: PASSWORD_RESET_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: password-reset-url
+            - name: MAIL_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: mail-host
+            - name: MAIL_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: mail-port
+            - name: MAIL_USERNAME
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: mail-username
+            - name: MAIL_SMTP_AUTH
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: mail-smtp-auth
+            - name: MAIL_STARTTLS
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: mail-starttls
+            - name: MANAGEMENT_HEALTH_MAIL_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: management-health-mail-enabled
+            - name: MAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: mail-password
+            - name: MEDIA_STORAGE
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: media-storage
+            - name: MEDIA_S3_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: s3-bucket-name
+            - name: MEDIA_S3_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: media-s3-prefix
+            - name: AWS_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: s3-region
+            - name: JAVA_TOOL_OPTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: java-tool-options
+          startupProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
