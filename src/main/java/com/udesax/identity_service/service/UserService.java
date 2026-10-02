@@ -219,7 +219,7 @@ public class UserService {
     private String sanitize(String value) {
         return value == null
                 ? null
-                : HtmlUtils.htmlEscape(HtmlUtils.htmlUnescape(value)).trim();
+                : HtmlUtils.htmlEscape(HtmlUtils.htmlUnescape(value), "UTF-8").trim();
     }
 
     private void requireText(String value, String field) {

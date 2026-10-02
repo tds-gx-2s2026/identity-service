@@ -11,6 +11,12 @@
 
     <module name="FileTabCharacter"/>
 
+    <!-- Flyway exige V<version>__<descripcion> para las migraciones Java. -->
+    <module name="SuppressionSingleFilter">
+        <property name="checks" value="TypeName"/>
+        <property name="files" value="[/\\]db[/\\]migration[/\\]V[0-9]+__[a-z0-9_]+\.java$"/>
+    </module>
+
     <module name="TreeWalker">
         <!-- import static ...* se permite: habitual con Mockito/MockMvc. -->
         <module name="AvoidStarImport">
