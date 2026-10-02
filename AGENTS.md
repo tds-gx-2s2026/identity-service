@@ -50,12 +50,14 @@ consumers keep `/auth/validate` without receiving the key. Each consumer remains
 rules in its own domain. Never trust client-controlled identity, role, ownership
 or permission data. Security-sensitive behavior must fail closed.
 
-## Pending social boundary
+## Social boundary
 
-The boundary between `identity-service`, a possible `social-service`, or another
-home for social capabilities remains open; the architecture proposal does not
-decide it. Resolve it with the team/tutor before implementing social work,
-considering the future API Gateway. Do not assume a service split beforehand.
+`social-service` owns follows, follow requests and blocks. Identity calls it
+over `/internal` with `X-Internal-Api-Key` (`SOCIAL_SERVICE_URL`) to get a
+viewer's blocked ids for user search, to accept pending follows when an account
+becomes public, and to propagate account deletion. Identity never reads Social's
+database. See `udesa-x/docs/arquitectura.md` and ADRs 0004 and 0005 in
+`udesa-x/docs/adr/`.
 
 ## Testing
 
