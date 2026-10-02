@@ -32,7 +32,7 @@ Resultado esperado:
 | D8 | Borrar el objeto anterior sólo después del commit y borrar el objeto nuevo ante rollback, en `updateAvatar`, `updateHeader`, `deleteAvatar`, `deleteHeader` y `deleteAccount`. Las llamadas de borrado a S3 salen de la transacción y del lock. | Mantener el borrado antes del commit |
 | D10 | Lifecycle por borrado explícito. Sin versionado ni reglas de lifecycle. | — |
 | D11 | Tests unitarios con `S3Client` mockeado (Mockito). Sin emulador ni Testcontainers. | MinIO, LocalStack, Adobe S3Mock |
-| D12 | Un ServiceAccount y un IAM Role compartidos por identity-service y post-service: `tds-group-2-s3-sa` (en `udesa-x/k8s/service-account.yaml`) con el role `tds-group-2-s3-role`. Cada servicio sigue usando su propio prefijo (`identity/`). Decidido el 02/10. Costo aceptado: con las credenciales de un servicio se puede leer y escribir el prefijo del otro. | Uno por servicio: exige dos roles en IAM con el boundary del grupo y que un docente aplique dos ServiceAccounts, sin otro beneficio que aislar dos prefijos del mismo bucket |
+| D12 | Un ServiceAccount y un IAM Role compartidos por identity-service y post-service: `tds-group-2-s3-sa` (en `udesa-x/k8s/service-account.yaml`) con el role `tds-group-2-s3-role`. Cada servicio sigue usando su propio prefijo (`identity/`). Decidido el 02/10. La policy del role (`tds-group-2-s3-assets-policy`) da `PutObject`, `GetObject`, `DeleteObject` y `ListBucket` sobre todo el bucket `tds-group-2-assets`, que es exclusivo de esta media; verificado en IAM el 02/10. Costo aceptado: con las credenciales de un servicio se puede leer y escribir el prefijo del otro. | Uno por servicio: exige dos roles en IAM con el boundary del grupo y que un docente aplique dos ServiceAccounts, sin otro beneficio que aislar dos prefijos del mismo bucket |
 
 ## Requisitos
 
@@ -325,9 +325,9 @@ La integración (`docker compose run --rm integration-tests`) necesita Docker y 
 
 `media-root` deja de usarse con `s3`.
 
-**IAM Policy del role compartido** (D12)
-- `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` sobre `arn:aws:s3:::<bucket>/identity/*` y `arn:aws:s3:::<bucket>/posts/*`.
-- `s3:ListBucket` sobre `arn:aws:s3:::<bucket>` con `StringLike s3:prefix` en `identity/*` y `posts/*`.
+**IAM Policy del role compartido** (D12, `tds-group-2-s3-assets-policy`)
+- `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` sobre `arn:aws:s3:::tds-group-2-assets/*`. El bucket solo guarda la media de identity (`identity/`) y de post (`posts/`).
+- `s3:ListBucket` sobre `arn:aws:s3:::tds-group-2-assets`, para que una key inexistente devuelva 404 y no 403.
 
 **IAM Role**
 - `tds-group-2-s3-role`, compartido con post-service (D12). Trust en el OIDC de EKS con `sub = system:serviceaccount:tds-group-2:tds-group-2-s3-sa` y `aud = sts.amazonaws.com`.
