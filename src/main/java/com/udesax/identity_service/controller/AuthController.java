@@ -32,9 +32,32 @@ public class AuthController {
             <!doctype html>
             <html lang="es">
             <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>Email verificado</title></head>
-            <body><main><h1>Email verificado correctamente</h1>
-            <p>Ya podés volver a la aplicación e iniciar sesión.</p></main></body>
+            <title>Email verificado</title>
+            <style>
+              * { box-sizing: border-box; }
+              body {
+                margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+                padding: 28px; background: #F5F7FB; color: #101828;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+              }
+              main {
+                width: 100%; max-width: 420px; padding: 36px 28px; background: #FFFFFF;
+                border: 1px solid #E4E7EC; border-radius: 16px; text-align: center;
+              }
+              .icon {
+                width: 64px; height: 64px; margin: 0 auto 22px; border-radius: 50%;
+                background: #2457D6; display: flex; align-items: center; justify-content: center;
+              }
+              h1 { margin: 0 0 12px; font-size: 28px; font-weight: 800; line-height: 1.2; }
+              p { margin: 0; color: #475467; font-size: 17px; line-height: 26px; }
+            </style></head>
+            <body><main>
+            <div class="icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" \
+            stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">\
+            <polyline points="20 6 9 17 4 12"/></svg></div>
+            <h1>Email verificado correctamente</h1>
+            <p>Ya podés volver a la aplicación e iniciar sesión.</p>
+            </main></body>
             </html>
             """;
 
