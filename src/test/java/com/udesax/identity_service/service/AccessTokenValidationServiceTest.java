@@ -122,7 +122,9 @@ class AccessTokenValidationServiceTest {
     @Test
     void stateLookupRejectsInactiveAndMissingUsers() {
         for (AccountStatus status : AccountStatus.values()) {
-            if (status == AccountStatus.ACTIVE) continue;
+            if (status == AccountStatus.ACTIVE) {
+                continue;
+            }
             UUID sub = UUID.randomUUID();
             User user = activeUser(sub, Role.USER);
             user.setStatus(status);

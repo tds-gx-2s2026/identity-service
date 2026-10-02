@@ -115,7 +115,9 @@ class AdminForbiddenHttpIntegrationTest {
         return http.get()
                 .uri(path)
                 .headers(headers -> {
-                    if (token != null) headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+                    if (token != null) {
+                        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+                    }
                 })
                 .exchange((request, response) ->
                         HttpStatus.valueOf(response.getStatusCode().value()));

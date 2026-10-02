@@ -46,7 +46,9 @@ public class LocalImageStorage implements ImageStorage {
 
     @Override
     public void delete(String key) {
-        if (key == null) return;
+        if (key == null) {
+            return;
+        }
         try {
             Files.deleteIfExists(resolve(key));
         } catch (IOException exception) {
@@ -56,7 +58,9 @@ public class LocalImageStorage implements ImageStorage {
 
     private Path resolve(String key) {
         Path resolved = root.resolve(key).normalize();
-        if (!resolved.startsWith(root)) throw new InvalidImageException("Ruta de imagen inválida");
+        if (!resolved.startsWith(root)) {
+            throw new InvalidImageException("Ruta de imagen inválida");
+        }
         return resolved;
     }
 
@@ -72,20 +76,26 @@ public class LocalImageStorage implements ImageStorage {
         @Override
         public int read() throws IOException {
             int value = super.read();
-            if (value >= 0) add(1);
+            if (value >= 0) {
+                add(1);
+            }
             return value;
         }
 
         @Override
         public int read(byte[] bytes, int offset, int length) throws IOException {
             int read = super.read(bytes, offset, length);
-            if (read > 0) add(read);
+            if (read > 0) {
+                add(read);
+            }
             return read;
         }
 
         private void add(int amount) {
             count += amount;
-            if (count > maxBytes) throw new InvalidImageException("La imagen supera el tamaño permitido");
+            if (count > maxBytes) {
+                throw new InvalidImageException("La imagen supera el tamaño permitido");
+            }
         }
     }
 }

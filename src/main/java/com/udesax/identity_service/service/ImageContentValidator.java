@@ -38,7 +38,9 @@ final class ImageContentValidator {
     private static void validatePng(InputStream source, long maxBytes) throws IOException {
         CountingInputStream counting = new CountingInputStream(source, maxBytes);
         DataInputStream input = new DataInputStream(counting);
-        if (!Arrays.equals(input.readNBytes(PNG_SIGNATURE.length), PNG_SIGNATURE)) throw invalid();
+        if (!Arrays.equals(input.readNBytes(PNG_SIGNATURE.length), PNG_SIGNATURE)) {
+            throw invalid();
+        }
 
         boolean first = true;
         boolean sawIdat = false;
@@ -50,28 +52,44 @@ final class ImageContentValidator {
             } catch (EOFException exception) {
                 throw invalid();
             }
-            if (length > maxBytes) throw invalid();
+            if (length > maxBytes) {
+                throw invalid();
+            }
             byte[] type = input.readNBytes(4);
-            if (type.length != 4) throw invalid();
+            if (type.length != 4) {
+                throw invalid();
+            }
             String chunkType = new String(type, java.nio.charset.StandardCharsets.US_ASCII);
-            if (first && (!"IHDR".equals(chunkType) || length != 13)) throw invalid();
-            if (!first && "IHDR".equals(chunkType)) throw invalid();
+            if (first && (!"IHDR".equals(chunkType) || length != 13)) {
+                throw invalid();
+            }
+            if (!first && "IHDR".equals(chunkType)) {
+                throw invalid();
+            }
 
             CRC32 crc = new CRC32();
             crc.update(type);
             long remaining = length;
             while (remaining > 0) {
                 int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
-                if (read < 0) throw invalid();
+                if (read < 0) {
+                    throw invalid();
+                }
                 crc.update(buffer, 0, read);
                 remaining -= read;
             }
             long expected = Integer.toUnsignedLong(input.readInt());
-            if (crc.getValue() != expected) throw invalid();
+            if (crc.getValue() != expected) {
+                throw invalid();
+            }
 
-            if ("IDAT".equals(chunkType)) sawIdat = true;
+            if ("IDAT".equals(chunkType)) {
+                sawIdat = true;
+            }
             if ("IEND".equals(chunkType)) {
-                if (length != 0 || !sawIdat || input.read() != -1) throw invalid();
+                if (length != 0 || !sawIdat || input.read() != -1) {
+                    throw invalid();
+                }
                 return;
             }
             first = false;
@@ -80,14 +98,18 @@ final class ImageContentValidator {
 
     private static void validateJpeg(InputStream source, long maxBytes) throws IOException {
         CountingInputStream input = new CountingInputStream(source, maxBytes);
-        if (input.read() != 0xff || input.read() != 0xd8) throw invalid();
+        if (input.read() != 0xff || input.read() != 0xd8) {
+            throw invalid();
+        }
         boolean sawFrame = false;
         boolean sawScan = false;
 
         int marker = nextMarker(input);
         while (true) {
             if (marker == 0xd9) {
-                if (!sawFrame || !sawScan || input.read() != -1) throw invalid();
+                if (!sawFrame || !sawScan || input.read() != -1) {
+                    throw invalid();
+                }
                 return;
             }
             if (marker == 0xda) {
@@ -96,7 +118,9 @@ final class ImageContentValidator {
                 marker = scanUntilMarker(input);
                 continue;
             }
-            if (isStartOfFrame(marker)) sawFrame = true;
+            if (isStartOfFrame(marker)) {
+                sawFrame = true;
+            }
             if (marker != 0x01 && (marker < 0xd0 || marker > 0xd7)) {
                 skipSegment(input);
             }
@@ -108,27 +132,43 @@ final class ImageContentValidator {
         int value;
         do {
             value = input.read();
-            if (value < 0) throw invalid();
+            if (value < 0) {
+                throw invalid();
+            }
         } while (value != 0xff);
         do {
             value = input.read();
-            if (value < 0) throw invalid();
+            if (value < 0) {
+                throw invalid();
+            }
         } while (value == 0xff);
-        if (value == 0x00 || value == 0xd8) throw invalid();
+        if (value == 0x00 || value == 0xd8) {
+            throw invalid();
+        }
         return value;
     }
 
     private static int scanUntilMarker(InputStream input) throws IOException {
         while (true) {
             int value = input.read();
-            if (value < 0) throw invalid();
-            if (value != 0xff) continue;
+            if (value < 0) {
+                throw invalid();
+            }
+            if (value != 0xff) {
+                continue;
+            }
             do {
                 value = input.read();
-                if (value < 0) throw invalid();
+                if (value < 0) {
+                    throw invalid();
+                }
             } while (value == 0xff);
-            if (value == 0x00) continue;
-            if (value >= 0xd0 && value <= 0xd7) continue;
+            if (value == 0x00) {
+                continue;
+            }
+            if (value >= 0xd0 && value <= 0xd7) {
+                continue;
+            }
             return value;
         }
     }
@@ -136,14 +176,20 @@ final class ImageContentValidator {
     private static void skipSegment(InputStream input) throws IOException {
         int high = input.read();
         int low = input.read();
-        if (high < 0 || low < 0) throw invalid();
+        if (high < 0 || low < 0) {
+            throw invalid();
+        }
         int length = (high << 8) | low;
-        if (length < 2) throw invalid();
+        if (length < 2) {
+            throw invalid();
+        }
         long remaining = length - 2L;
         while (remaining > 0) {
             long skipped = input.skip(remaining);
             if (skipped == 0) {
-                if (input.read() < 0) throw invalid();
+                if (input.read() < 0) {
+                    throw invalid();
+                }
                 skipped = 1;
             }
             remaining -= skipped;
@@ -170,20 +216,26 @@ final class ImageContentValidator {
         @Override
         public int read() throws IOException {
             int value = super.read();
-            if (value >= 0) add(1);
+            if (value >= 0) {
+                add(1);
+            }
             return value;
         }
 
         @Override
         public int read(byte[] bytes, int offset, int length) throws IOException {
             int read = super.read(bytes, offset, length);
-            if (read > 0) add(read);
+            if (read > 0) {
+                add(read);
+            }
             return read;
         }
 
         private void add(long amount) {
             count += amount;
-            if (count > maxBytes) throw new InvalidImageException("La imagen supera el tamaño permitido");
+            if (count > maxBytes) {
+                throw new InvalidImageException("La imagen supera el tamaño permitido");
+            }
         }
     }
 }

@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.udesax.identity_service.config.SecurityConfig;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
-import com.udesax.identity_service.service.*;
+import com.udesax.identity_service.service.AccessTokenIdentity;
+import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AuthenticatedSession;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

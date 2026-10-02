@@ -277,6 +277,7 @@ class AccountDeletionIntegrationTest {
         try {
             Thread.sleep(10);
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
 
         // Act: Propagate again

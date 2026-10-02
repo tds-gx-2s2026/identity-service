@@ -51,9 +51,13 @@ public class ProfileImageService {
     }
 
     private User update(UUID userId, MultipartFile file, boolean avatar) {
-        if (file == null || file.isEmpty()) throw new InvalidImageException("La imagen es obligatoria");
+        if (file == null || file.isEmpty()) {
+            throw new InvalidImageException("La imagen es obligatoria");
+        }
         long max = avatar ? AVATAR_MAX : HEADER_MAX;
-        if (file.getSize() > max) throw new InvalidImageException("La imagen supera el tamaño permitido");
+        if (file.getSize() > max) {
+            throw new InvalidImageException("La imagen supera el tamaño permitido");
+        }
         User user = userService.activeUser(userId);
         String newKey;
         try (var validationStream = file.getInputStream()) {
@@ -66,8 +70,11 @@ public class ProfileImageService {
             throw new InvalidImageException("No se pudo procesar la imagen");
         }
         String previous = avatar ? user.getAvatarKey() : user.getHeaderKey();
-        if (avatar) user.setAvatarKey(newKey);
-        else user.setHeaderKey(newKey);
+        if (avatar) {
+            user.setAvatarKey(newKey);
+        } else {
+            user.setHeaderKey(newKey);
+        }
         User saved = userRepository.save(user);
         imageCleanup.deleteAfterCommit(previous);
         return saved;

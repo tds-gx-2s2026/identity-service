@@ -31,10 +31,18 @@ class DeletionPropagationHttpTimeoutTest {
     @AfterEach
     void stopServers() {
         releaseSocialResponse.countDown();
-        if (socialServer != null) socialServer.stop(0);
-        if (postServer != null) postServer.stop(0);
-        if (socialExecutor != null) socialExecutor.shutdownNow();
-        if (postExecutor != null) postExecutor.shutdownNow();
+        if (socialServer != null) {
+            socialServer.stop(0);
+        }
+        if (postServer != null) {
+            postServer.stop(0);
+        }
+        if (socialExecutor != null) {
+            socialExecutor.shutdownNow();
+        }
+        if (postExecutor != null) {
+            postExecutor.shutdownNow();
+        }
     }
 
     @Test
