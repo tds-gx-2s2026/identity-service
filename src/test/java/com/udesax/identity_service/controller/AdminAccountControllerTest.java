@@ -1,30 +1,5 @@
 package com.udesax.identity_service.controller;
 
-import com.udesax.identity_service.config.SecurityConfig;
-import com.udesax.identity_service.entity.AccountStatus;
-import com.udesax.identity_service.entity.Role;
-import com.udesax.identity_service.entity.User;
-import com.udesax.identity_service.exception.AdminAccountConflictException;
-import com.udesax.identity_service.exception.EmailDomainNotAllowedException;
-import com.udesax.identity_service.repository.UserRepository;
-import com.udesax.identity_service.service.AccessTokenValidationService;
-import com.udesax.identity_service.service.AdminAccountService;
-import com.udesax.identity_service.service.AuthenticatedSession;
-import com.udesax.identity_service.service.TemporaryCredential;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -36,6 +11,30 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.udesax.identity_service.config.SecurityConfig;
+import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.AdminAccountConflictException;
+import com.udesax.identity_service.exception.EmailDomainNotAllowedException;
+import com.udesax.identity_service.repository.UserRepository;
+import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AdminAccountService;
+import com.udesax.identity_service.service.AuthenticatedSession;
+import com.udesax.identity_service.service.TemporaryCredential;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(AdminAccountController.class)
 @Import(SecurityConfig.class)
@@ -51,8 +50,10 @@ class AdminAccountControllerTest {
 
     @MockitoBean
     AdminAccountService adminAccountService;
+
     @MockitoBean
     AccessTokenValidationService accessTokenValidationService;
+
     @MockitoBean
     UserRepository userRepository;
 

@@ -4,12 +4,11 @@ import com.udesax.identity_service.entity.AuthSession;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
 import com.udesax.identity_service.repository.AuthSessionRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
@@ -46,9 +45,7 @@ public class AuthSessionService {
     }
 
     private AuthSession requireOwnedAndActive(AuthSession session, UUID userId) {
-        if (session == null
-                || !session.getUserId().equals(userId)
-                || session.getRevokedAt() != null) {
+        if (session == null || !session.getUserId().equals(userId) || session.getRevokedAt() != null) {
             throw new InvalidAccessTokenException();
         }
         return session;

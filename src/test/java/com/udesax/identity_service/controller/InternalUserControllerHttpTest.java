@@ -1,11 +1,19 @@
 package com.udesax.identity_service.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,15 +22,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -52,8 +51,7 @@ class InternalUserControllerHttpTest {
     void getInternalUsersDevuelveIdEIsPrivate() throws Exception {
         User user = persistedUser(AccountStatus.ACTIVE, true);
 
-        mockMvc.perform(get("/internal/users/{id}", user.getId())
-                        .header("X-Internal-Api-Key", "test-internal-key"))
+        mockMvc.perform(get("/internal/users/{id}", user.getId()).header("X-Internal-Api-Key", "test-internal-key"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(user.getId().toString()))
                 .andExpect(jsonPath("$.isPrivate").value(true));
@@ -63,8 +61,7 @@ class InternalUserControllerHttpTest {
     void getInternalUsersDevuelveIsPrivateFalsePorDefecto() throws Exception {
         User user = persistedUser(AccountStatus.ACTIVE, null);
 
-        mockMvc.perform(get("/internal/users/{id}", user.getId())
-                        .header("X-Internal-Api-Key", "test-internal-key"))
+        mockMvc.perform(get("/internal/users/{id}", user.getId()).header("X-Internal-Api-Key", "test-internal-key"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isPrivate").value(false));
     }
@@ -73,31 +70,29 @@ class InternalUserControllerHttpTest {
     void getInternalUsersConUsuarioInexistente_devuelveNotFound() throws Exception {
         UUID userId = UUID.randomUUID();
 
-        mockMvc.perform(get("/internal/users/{id}", userId)
-                        .header("X-Internal-Api-Key", "test-internal-key"))
+        mockMvc.perform(get("/internal/users/{id}", userId).header("X-Internal-Api-Key", "test-internal-key"))
                 .andExpect(status().isNotFound());
     }
 
     @ParameterizedTest
-    @EnumSource(value = AccountStatus.class, names = {"SUSPENDED", "DELETED"})
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"SUSPENDED", "DELETED"})
     void getInternalUsersConUsuarioNoActivo_devuelveNotFound(AccountStatus status) throws Exception {
         User user = persistedUser(status, null);
 
-        mockMvc.perform(get("/internal/users/{id}", user.getId())
-                        .header("X-Internal-Api-Key", "test-internal-key"))
+        mockMvc.perform(get("/internal/users/{id}", user.getId()).header("X-Internal-Api-Key", "test-internal-key"))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void getInternalUsersSinApiKey_devuelveUnauthorized() throws Exception {
-        mockMvc.perform(get("/internal/users/{id}", UUID.randomUUID()))
-                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/internal/users/{id}", UUID.randomUUID())).andExpect(status().isUnauthorized());
     }
 
     @Test
     void getInternalUsersConApiKeyInvalida_devuelveUnauthorized() throws Exception {
-        mockMvc.perform(get("/internal/users/{id}", UUID.randomUUID())
-                        .header("X-Internal-Api-Key", "incorrecta"))
+        mockMvc.perform(get("/internal/users/{id}", UUID.randomUUID()).header("X-Internal-Api-Key", "incorrecta"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -136,7 +131,9 @@ class InternalUserControllerHttpTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = AccountStatus.class, names = {"SUSPENDED", "DELETED"})
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"SUSPENDED", "DELETED"})
     void getInternalProfileConUsuarioNoActivo_devuelveNotFound(AccountStatus status) throws Exception {
         User user = persistedUser(status, null);
 

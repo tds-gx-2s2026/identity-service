@@ -9,16 +9,15 @@ import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.exception.InvalidAdminLookupException;
 import com.udesax.identity_service.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.util.HtmlUtils;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * Bloqueo administrativo (#54/#162). Se mapea al estado SUSPENDED existente:
@@ -101,7 +100,8 @@ public class AdminUserService {
     @Transactional(readOnly = true)
     public List<User> export(UUID actorId, String query, String status) {
         // Rol y estado actuales del actor, no los del JWT: falla cerrado.
-        userRepository.findById(actorId)
+        userRepository
+                .findById(actorId)
                 .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
                 .filter(user -> user.getRole() == Role.SUPERADMIN)
                 .orElseThrow(() -> new AdminActionForbiddenException("La exportación es exclusiva de superadmin"));
@@ -154,7 +154,8 @@ public class AdminUserService {
 
     private User manageableTarget(UUID actorId, UUID targetId) {
         // Rol y estado actuales del actor, no los del JWT: falla cerrado si cambiaron.
-        User actor = userRepository.findById(actorId)
+        User actor = userRepository
+                .findById(actorId)
                 .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
                 .filter(user -> user.getRole() != Role.USER)
                 .orElseThrow(() -> new AdminActionForbiddenException("Se requiere rol administrativo"));
@@ -163,13 +164,15 @@ public class AdminUserService {
         }
 
         // Mismo lock que changeAccountStatus, tomado antes de chequear el estado.
-        User target = userRepository.findByIdForUpdate(targetId)
+        User target = userRepository
+                .findByIdForUpdate(targetId)
                 .filter(user -> user.getStatus() != AccountStatus.DELETED)
                 .orElseThrow(AdminTargetNotFoundException::new);
         if (!canManage(actor.getRole(), target.getRole())) {
-            throw new AdminActionForbiddenException(actor.getRole() == Role.MODERATOR
-                    ? "Un moderador solo puede cambiar el estado de usuarios regulares"
-                    : "No se puede cambiar el estado de otro superadmin");
+            throw new AdminActionForbiddenException(
+                    actor.getRole() == Role.MODERATOR
+                            ? "Un moderador solo puede cambiar el estado de usuarios regulares"
+                            : "No se puede cambiar el estado de otro superadmin");
         }
         return target;
     }

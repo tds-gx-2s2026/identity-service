@@ -54,8 +54,7 @@ public class SocialBlockClient {
 
         ResponseEntity<BlockedIdsResponse> response;
         try {
-            response = restTemplate.exchange(
-                    url, HttpMethod.GET, new HttpEntity<>(headers), BlockedIdsResponse.class);
+            response = restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), BlockedIdsResponse.class);
         } catch (RestClientException exception) {
             // Fail-closed: si social no responde no podemos garantizar que un
             // bloqueado no aparezca en la busqueda, y eso es peor que un 503.
@@ -87,7 +86,6 @@ public class SocialBlockClient {
     }
 
     private ResponseStatusException unavailable(Exception cause) {
-        return new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE, "Servicio social no disponible", cause);
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio social no disponible", cause);
     }
 }

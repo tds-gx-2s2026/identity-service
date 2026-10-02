@@ -16,8 +16,7 @@ public final class MediaUrls {
 
     private static volatile String publicPrefix = DEFAULT_PUBLIC_PREFIX;
 
-    private MediaUrls() {
-    }
+    private MediaUrls() {}
 
     public static void configure(String prefix) {
         publicPrefix = validPrefix(prefix);
@@ -53,9 +52,9 @@ public final class MediaUrls {
     }
 
     private static boolean absoluteWithHost(String normalized) {
-        int host = normalized.startsWith("http://") ? "http://".length()
-                : normalized.startsWith("https://") ? "https://".length()
-                : -1;
+        int host = normalized.startsWith("http://")
+                ? "http://".length()
+                : normalized.startsWith("https://") ? "https://".length() : -1;
         return host > 0 && host < normalized.length() && normalized.charAt(host) != '/';
     }
 }

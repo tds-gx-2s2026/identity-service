@@ -1,5 +1,11 @@
 package com.udesax.identity_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.jayway.jsonpath.JsonPath;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
@@ -10,6 +16,7 @@ import com.udesax.identity_service.repository.RefreshTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.ImageStorage;
 import com.udesax.identity_service.service.SecurityNotificationSender;
+import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -25,14 +32,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-
-import java.time.Instant;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * #50: alta de administradores de punta a punta sobre HTTP y Postgres real
@@ -52,15 +51,29 @@ class AdminAccountIntegrationTest {
         registry.add("app.admin.allowed-email-domains", () -> "udesa.edu.ar");
     }
 
-    @Autowired MockMvc mvc;
-    @Autowired UserRepository userRepository;
-    @Autowired AuthSessionRepository authSessionRepository;
-    @Autowired RefreshTokenRepository refreshTokenRepository;
-    @Autowired EmailVerificationTokenRepository emailVerificationTokenRepository;
-    @Autowired PasswordEncoder passwordEncoder;
+    @Autowired
+    MockMvc mvc;
 
-    @MockitoBean SecurityNotificationSender notificationSender;
-    @MockitoBean ImageStorage imageStorage;
+    @Autowired
+    UserRepository userRepository;
+
+    @Autowired
+    AuthSessionRepository authSessionRepository;
+
+    @Autowired
+    RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    SecurityNotificationSender notificationSender;
+
+    @MockitoBean
+    ImageStorage imageStorage;
 
     private User superadmin;
     private User moderator;
@@ -84,7 +97,9 @@ class AdminAccountIntegrationTest {
         String body = createAdmin(token, "nuevo@udesa.edu.ar", "@nuevo_mod", "MODERATOR")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.admin.mustChangePassword").value(true))
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
         String temporary = JsonPath.read(body, "$.temporaryPassword");
 
         // CA.1: con la temporal no hay tokens, ni por el login admin ni por el de la app
@@ -119,8 +134,12 @@ class AdminAccountIntegrationTest {
     @Test
     void temporalVencidaSeRegeneraYVuelveAServir() throws Exception {
         String token = adminLogin(superadmin.getEmail(), PASSWORD);
-        String first = JsonPath.read(createAdmin(token, "tarde@udesa.edu.ar", "@tarde", "MODERATOR")
-                .andReturn().getResponse().getContentAsString(), "$.temporaryPassword");
+        String first = JsonPath.read(
+                createAdmin(token, "tarde@udesa.edu.ar", "@tarde", "MODERATOR")
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.temporaryPassword");
         User pending = userRepository.findByEmail("tarde@udesa.edu.ar").orElseThrow();
         pending.setTemporaryPasswordExpiresAt(Instant.now().minusSeconds(60));
         userRepository.saveAndFlush(pending);
@@ -133,9 +152,13 @@ class AdminAccountIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("TEMPORARY_PASSWORD_EXPIRED"));
 
-        String second = JsonPath.read(regenerate(token, pending)
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(), "$.temporaryPassword");
+        String second = JsonPath.read(
+                regenerate(token, pending)
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.temporaryPassword");
 
         assertThat(second).isNotEqualTo(first);
         firstPassword("tarde@udesa.edu.ar", second, NEW_PASSWORD).andExpect(status().isOk());
@@ -150,7 +173,8 @@ class AdminAccountIntegrationTest {
         createAdmin(token, "ana@gmail.com", "@ana_gmail", "MODERATOR").andExpect(status().isBadRequest());
         // D3: un usuario común no se promueve
         createAdmin(token, "ana@udesa.edu.ar", "@ana_mod", "MODERATOR").andExpect(status().isConflict());
-        assertThat(userRepository.findByEmail("ana@udesa.edu.ar").orElseThrow().getRole()).isEqualTo(Role.USER);
+        assertThat(userRepository.findByEmail("ana@udesa.edu.ar").orElseThrow().getRole())
+                .isEqualTo(Role.USER);
     }
 
     @Test
@@ -168,19 +192,24 @@ class AdminAccountIntegrationTest {
     private String adminLogin(String email, String password) throws Exception {
         String body = login("/auth/admin/login", email, password)
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
         return JsonPath.read(body, "$.accessToken");
     }
 
     private ResultActions login(String path, String identifier, String password) throws Exception {
-        return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post(path)
+                .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"identifier\":\"" + identifier + "\",\"password\":\"" + password + "\"}"));
     }
 
     private ResultActions firstPassword(String identifier, String temporary, String newPassword) throws Exception {
-        return mvc.perform(post("/auth/admin/first-password").contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/auth/admin/first-password")
+                .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"identifier\":\"" + identifier + "\",\"temporaryPassword\":\"" + temporary
-                        + "\",\"newPassword\":\"" + newPassword + "\",\"confirmNewPassword\":\"" + newPassword + "\"}"));
+                        + "\",\"newPassword\":\"" + newPassword + "\",\"confirmNewPassword\":\"" + newPassword
+                        + "\"}"));
     }
 
     private ResultActions createAdmin(String token, String email, String username, String role) throws Exception {

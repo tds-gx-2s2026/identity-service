@@ -1,7 +1,6 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.exception.InvalidImageException;
-
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
@@ -11,9 +10,7 @@ import java.util.Arrays;
 import java.util.zip.CRC32;
 
 final class ImageContentValidator {
-    private static final byte[] PNG_SIGNATURE = {
-            (byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
-    };
+    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
     private static final int BUFFER_SIZE = 8192;
 
     private ImageContentValidator() {}
@@ -154,8 +151,7 @@ final class ImageContentValidator {
     }
 
     private static boolean isStartOfFrame(int marker) {
-        return marker >= 0xc0 && marker <= 0xcf
-                && marker != 0xc4 && marker != 0xc8 && marker != 0xcc;
+        return marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc;
     }
 
     private static InvalidImageException invalid() {
@@ -171,13 +167,15 @@ final class ImageContentValidator {
             this.maxBytes = maxBytes;
         }
 
-        @Override public int read() throws IOException {
+        @Override
+        public int read() throws IOException {
             int value = super.read();
             if (value >= 0) add(1);
             return value;
         }
 
-        @Override public int read(byte[] bytes, int offset, int length) throws IOException {
+        @Override
+        public int read(byte[] bytes, int offset, int length) throws IOException {
             int read = super.read(bytes, offset, length);
             if (read > 0) add(read);
             return read;

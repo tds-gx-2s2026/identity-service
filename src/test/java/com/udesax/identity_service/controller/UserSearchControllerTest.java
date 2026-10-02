@@ -33,65 +33,68 @@ import org.springframework.web.server.ResponseStatusException;
 @Import(SecurityConfig.class)
 class UserSearchControllerTest {
 
-  @Autowired private MockMvc mvc;
+    @Autowired
+    private MockMvc mvc;
 
-  @MockitoBean private UserSearchService userSearchService;
-  @MockitoBean private AccessTokenValidationService accessTokenValidationService;
-  @MockitoBean private UserRepository userRepository;
+    @MockitoBean
+    private UserSearchService userSearchService;
 
-  private void authenticated() {
-    when(accessTokenValidationService.validate(anyString()))
-        .thenReturn(new AuthenticatedSession(UUID.randomUUID(), Role.USER, UUID.randomUUID()));
-  }
+    @MockitoBean
+    private AccessTokenValidationService accessTokenValidationService;
 
-  @Test
-  void returnsResultsForAuthenticatedCaller() throws Exception {
-    authenticated();
-    when(userSearchService.search(any(UUID.class), eq("ana"), eq(null)))
-        .thenReturn(
-            new UserSearchPage(
-                List.of(new UserSearchResult(UUID.randomUUID(), "@ana", "Ana", "/media/x", false)),
-                null));
+    @MockitoBean
+    private UserRepository userRepository;
 
-    mvc.perform(get("/users/search").param("q", "ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items[0].username").value("@ana"))
-        .andExpect(jsonPath("$.nextCursor").doesNotExist());
-  }
+    private void authenticated() {
+        when(accessTokenValidationService.validate(anyString()))
+                .thenReturn(new AuthenticatedSession(UUID.randomUUID(), Role.USER, UUID.randomUUID()));
+    }
 
-  @Test
-  void rejectsUnauthenticated() throws Exception {
-    mvc.perform(get("/users/search").param("q", "ana")).andExpect(status().isUnauthorized());
-  }
+    @Test
+    void returnsResultsForAuthenticatedCaller() throws Exception {
+        authenticated();
+        when(userSearchService.search(any(UUID.class), eq("ana"), eq(null)))
+                .thenReturn(new UserSearchPage(
+                        List.of(new UserSearchResult(UUID.randomUUID(), "@ana", "Ana", "/media/x", false)), null));
 
-  @Test
-  void passesTheAuthenticatedViewerToTheService() throws Exception {
-    UUID viewer = UUID.randomUUID();
-    when(accessTokenValidationService.validate(anyString()))
-        .thenReturn(new AuthenticatedSession(viewer, Role.USER, UUID.randomUUID()));
-    when(userSearchService.search(eq(viewer), eq("ana"), eq(null)))
-        .thenReturn(new UserSearchPage(List.of(), null));
+        mvc.perform(get("/users/search").param("q", "ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].username").value("@ana"))
+                .andExpect(jsonPath("$.nextCursor").doesNotExist());
+    }
 
-    mvc.perform(get("/users/search").param("q", "ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isOk());
+    @Test
+    void rejectsUnauthenticated() throws Exception {
+        mvc.perform(get("/users/search").param("q", "ana")).andExpect(status().isUnauthorized());
+    }
 
-    verify(userSearchService).search(eq(viewer), eq("ana"), eq(null));
-  }
+    @Test
+    void passesTheAuthenticatedViewerToTheService() throws Exception {
+        UUID viewer = UUID.randomUUID();
+        when(accessTokenValidationService.validate(anyString()))
+                .thenReturn(new AuthenticatedSession(viewer, Role.USER, UUID.randomUUID()));
+        when(userSearchService.search(eq(viewer), eq("ana"), eq(null))).thenReturn(new UserSearchPage(List.of(), null));
 
-  @Test
-  void returns503WhenSocialIsUnavailable() throws Exception {
-    UUID viewer = UUID.randomUUID();
-    when(accessTokenValidationService.validate(anyString()))
-        .thenReturn(new AuthenticatedSession(viewer, Role.USER, UUID.randomUUID()));
-    when(userSearchService.search(any(), anyString(), any()))
-        .thenThrow(
-            new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio social no disponible"));
+        mvc.perform(get("/users/search").param("q", "ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk());
 
-    // El cuerpo se fija, no solo el status: si el handler pasara de getReason()
-    // a getMessage(), el cliente recibiria '503 SERVICE_UNAVAILABLE "..."' y el
-    // test seguiria verde. Mobile renderiza `error` tal cual.
-    mvc.perform(get("/users/search").param("q", "ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isServiceUnavailable())
-        .andExpect(jsonPath("$.error").value("Servicio social no disponible"));
-  }
+        verify(userSearchService).search(eq(viewer), eq("ana"), eq(null));
+    }
+
+    @Test
+    void returns503WhenSocialIsUnavailable() throws Exception {
+        UUID viewer = UUID.randomUUID();
+        when(accessTokenValidationService.validate(anyString()))
+                .thenReturn(new AuthenticatedSession(viewer, Role.USER, UUID.randomUUID()));
+        when(userSearchService.search(any(), anyString(), any()))
+                .thenThrow(
+                        new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio social no disponible"));
+
+        // El cuerpo se fija, no solo el status: si el handler pasara de getReason()
+        // a getMessage(), el cliente recibiria '503 SERVICE_UNAVAILABLE "..."' y el
+        // test seguiria verde. Mobile renderiza `error` tal cual.
+        mvc.perform(get("/users/search").param("q", "ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("Servicio social no disponible"));
+    }
 }

@@ -7,14 +7,13 @@ import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
 import com.udesax.identity_service.exception.PasswordConfirmationMismatchException;
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.Duration;
-import java.time.Instant;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor

@@ -3,14 +3,13 @@ package com.udesax.identity_service.repository;
 import com.udesax.identity_service.entity.RefreshToken;
 import com.udesax.identity_service.service.RefreshTokenContext;
 import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
-import java.util.Optional;
-import java.util.UUID;
-import java.util.List;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
 

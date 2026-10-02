@@ -5,6 +5,7 @@ import com.udesax.identity_service.dto.SuspendUserRequest;
 import com.udesax.identity_service.service.AdminUserService;
 import com.udesax.identity_service.service.UserCsvExporter;
 import jakarta.validation.Valid;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -13,8 +14,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/admin/users")
@@ -31,21 +30,27 @@ public class AdminUserController {
     }
 
     @GetMapping("/export")
-    public ResponseEntity<byte[]> export(@RequestParam(value = "q", required = false) String query,
-            @RequestParam(value = "status", required = false) String status, Authentication authentication) {
+    public ResponseEntity<byte[]> export(
+            @RequestParam(value = "q", required = false) String query,
+            @RequestParam(value = "status", required = false) String status,
+            Authentication authentication) {
         byte[] csv = userCsvExporter.export(adminUserService.export(actorId(authentication), query, status));
         return ResponseEntity.ok()
                 .contentType(TEXT_CSV)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename("usuarios.csv").build().toString())
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename("usuarios.csv")
+                                .build()
+                                .toString())
                 // Datos personales: que ningun proxy ni el navegador guarde una copia.
                 .cacheControl(CacheControl.noStore())
                 .body(csv);
     }
 
     @PostMapping("/{id}/suspend")
-    public AdminUserResponse suspend(@PathVariable UUID id, @Valid @RequestBody SuspendUserRequest request,
-            Authentication authentication) {
+    public AdminUserResponse suspend(
+            @PathVariable UUID id, @Valid @RequestBody SuspendUserRequest request, Authentication authentication) {
         return AdminUserResponse.from(adminUserService.suspend(actorId(authentication), id, request.reason()));
     }
 

@@ -1,17 +1,16 @@
 package com.udesax.identity_service.dto;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.support.PrefijoDeMediaPorDefecto;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Contrato de URLs públicas de media (spec #191): identity emite sus URLs bajo un
@@ -49,14 +48,10 @@ class MediaUrlsTest {
         MediaUrls.configure("/api/identity/media");
         User user = usuario(null, null);
 
-        assertThat(UserProfileResponse.from(user).avatarUrl())
-                .isEqualTo("/api/identity/media/default-avatar.svg");
-        assertThat(PublicProfileResponse.from(user).avatarUrl())
-                .isEqualTo("/api/identity/media/default-avatar.svg");
-        assertThat(FeedProfileResponse.from(user).avatarUrl())
-                .isEqualTo("/api/identity/media/default-avatar.svg");
-        assertThat(UserSearchResult.from(user).avatarUrl())
-                .isEqualTo("/api/identity/media/default-avatar.svg");
+        assertThat(UserProfileResponse.from(user).avatarUrl()).isEqualTo("/api/identity/media/default-avatar.svg");
+        assertThat(PublicProfileResponse.from(user).avatarUrl()).isEqualTo("/api/identity/media/default-avatar.svg");
+        assertThat(FeedProfileResponse.from(user).avatarUrl()).isEqualTo("/api/identity/media/default-avatar.svg");
+        assertThat(UserSearchResult.from(user).avatarUrl()).isEqualTo("/api/identity/media/default-avatar.svg");
         assertThat(PublicProfileResponse.from(user).headerUrl()).isNull();
     }
 
@@ -96,8 +91,20 @@ class MediaUrlsTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"   ", "api/identity/media", "ftp://media.example.com", "//api/identity/media",
-            "/", "///", "http://", "https://", "http:///identity", "https:///identity", "  ///  "})
+    @ValueSource(
+            strings = {
+                "   ",
+                "api/identity/media",
+                "ftp://media.example.com",
+                "//api/identity/media",
+                "/",
+                "///",
+                "http://",
+                "https://",
+                "http:///identity",
+                "https:///identity",
+                "  ///  "
+            })
     void rechazaPrefijosInvalidosNombrandoLaVariable(String prefijo) {
         assertThatThrownBy(() -> MediaUrls.configure(prefijo))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -108,8 +115,7 @@ class MediaUrlsTest {
     void unPrefijoInvalidoNoAlteraElVigente() {
         MediaUrls.configure("/api/identity/media");
 
-        assertThatThrownBy(() -> MediaUrls.configure("sin-barra"))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> MediaUrls.configure("sin-barra")).isInstanceOf(IllegalArgumentException.class);
         assertThat(MediaUrls.media("k.png")).isEqualTo("/api/identity/media/k.png");
     }
 

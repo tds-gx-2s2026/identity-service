@@ -69,8 +69,8 @@ class DeletionPropagationHttpTimeoutTest {
         postServer.start();
 
         DeletionPropagationMarker marker = mock(DeletionPropagationMarker.class);
-        DeletionPropagationService service = new DeletionPropagationService(
-                new RestClientConfig().restTemplate(500L, 500L), marker);
+        DeletionPropagationService service =
+                new DeletionPropagationService(new RestClientConfig().restTemplate(500L, 500L), marker);
         ReflectionTestUtils.setField(
                 service,
                 "socialServiceBaseUrl",

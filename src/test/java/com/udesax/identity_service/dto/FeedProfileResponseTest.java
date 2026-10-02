@@ -1,14 +1,13 @@
 package com.udesax.identity_service.dto;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.support.PrefijoDeMediaPorDefecto;
+import java.util.Arrays;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-
-import java.util.UUID;
-import java.util.Arrays;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(PrefijoDeMediaPorDefecto.class)
 class FeedProfileResponseTest {
@@ -29,7 +28,7 @@ class FeedProfileResponseTest {
         assertThat(response.avatarUrl()).isEqualTo("/media/default-avatar.svg");
         assertThat(response.isPrivate()).isTrue();
         assertThat(Arrays.stream(FeedProfileResponse.class.getRecordComponents())
-                .map(component -> component.getName()))
+                        .map(component -> component.getName()))
                 .containsExactly("id", "username", "displayName", "avatarUrl", "isPrivate")
                 .doesNotContain("email", "status", "passwordHash");
     }

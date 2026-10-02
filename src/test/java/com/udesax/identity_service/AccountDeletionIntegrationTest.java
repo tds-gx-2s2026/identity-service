@@ -1,16 +1,28 @@
 package com.udesax.identity_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.AuthSession;
+import com.udesax.identity_service.entity.RefreshToken;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.repository.AuthSessionRepository;
 import com.udesax.identity_service.repository.RefreshTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AccountDeletionService;
-import com.udesax.identity_service.service.DeletionPropagationService;
 import com.udesax.identity_service.service.DeletionPropagationMarker;
+import com.udesax.identity_service.service.DeletionPropagationService;
 import com.udesax.identity_service.service.DeletionReconciliationService;
 import com.udesax.identity_service.service.UserService;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -22,21 +34,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.client.RestTemplate;
-
-import com.udesax.identity_service.entity.AuthSession;
-import com.udesax.identity_service.entity.RefreshToken;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 
 @Tag("integration")
 @SpringBootTest
@@ -109,7 +106,8 @@ class AccountDeletionIntegrationTest {
         // Arrange: Mock social service to fail
         String socialUrl = "http://localhost:8001/internal/users/" + user.getId() + "/deleted";
         doThrow(new RuntimeException("Service unavailable"))
-                .when(restTemplate).postForEntity(eq(socialUrl), org.mockito.ArgumentMatchers.any(), eq(Void.class));
+                .when(restTemplate)
+                .postForEntity(eq(socialUrl), org.mockito.ArgumentMatchers.any(), eq(Void.class));
 
         // Act: Delete account (should not throw even though propagation fails)
         accountDeletionService.deleteAccountWithPropagation(user.getId(), PASSWORD);
@@ -129,17 +127,18 @@ class AccountDeletionIntegrationTest {
         String postUrl = "http://localhost:3000/internal/users/" + user.getId() + "/deleted";
 
         doThrow(new RuntimeException("Service unavailable"))
-                .when(restTemplate).postForEntity(eq(socialUrl), org.mockito.ArgumentMatchers.any(), eq(Void.class));
+                .when(restTemplate)
+                .postForEntity(eq(socialUrl), org.mockito.ArgumentMatchers.any(), eq(Void.class));
 
         // Act
         accountDeletionService.deleteAccountWithPropagation(user.getId(), PASSWORD);
 
         // Assert: Both services were attempted (first social failed, then post was still called)
-        verify(restTemplate, times(2)).postForEntity(
-                org.mockito.ArgumentMatchers.contains("/internal/users/" + user.getId() + "/deleted"),
-                org.mockito.ArgumentMatchers.any(),
-                eq(Void.class)
-        );
+        verify(restTemplate, times(2))
+                .postForEntity(
+                        org.mockito.ArgumentMatchers.contains("/internal/users/" + user.getId() + "/deleted"),
+                        org.mockito.ArgumentMatchers.any(),
+                        eq(Void.class));
 
         // And post should have been successfully marked (assuming mock for post also fails)
         User deletedUser = userRepository.findById(user.getId()).orElseThrow();
@@ -166,7 +165,8 @@ class AccountDeletionIntegrationTest {
         refreshTokenRepository.save(token);
 
         // Verify session and token are active before deletion
-        AuthSession savedSession = authSessionRepository.findById(session.getId()).orElseThrow();
+        AuthSession savedSession =
+                authSessionRepository.findById(session.getId()).orElseThrow();
         assertThat(savedSession.getRevokedAt()).isNull();
         RefreshToken savedToken = refreshTokenRepository.findById(token.getId()).orElseThrow();
         assertThat(savedToken.isRevoked()).isFalse();
@@ -200,9 +200,8 @@ class AccountDeletionIntegrationTest {
     @Test
     void invalidPasswordRejectedBeforePropagation() {
         // Act & Assert
-        assertThatThrownBy(() ->
-                accountDeletionService.deleteAccountWithPropagation(user.getId(), "WrongPassword")
-        ).isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> accountDeletionService.deleteAccountWithPropagation(user.getId(), "WrongPassword"))
+                .isInstanceOf(InvalidCredentialsException.class);
 
         // Verify user is NOT marked as deleted
         User notDeleted = userRepository.findById(user.getId()).orElseThrow();
@@ -254,7 +253,8 @@ class AccountDeletionIntegrationTest {
 
         String postUrl = "http://localhost:3000/internal/users/" + user.getId() + "/deleted";
         doThrow(new RuntimeException("Transient failure"))
-                .when(restTemplate).postForEntity(eq(postUrl), org.mockito.ArgumentMatchers.any(), eq(Void.class));
+                .when(restTemplate)
+                .postForEntity(eq(postUrl), org.mockito.ArgumentMatchers.any(), eq(Void.class));
 
         // Act
         reconciliationService.reconcile();
@@ -274,7 +274,10 @@ class AccountDeletionIntegrationTest {
         Instant firstPostTimestamp = afterFirst.getPostPropagatedAt();
 
         // Wait a tiny bit to ensure timestamps would differ
-        try { Thread.sleep(10); } catch (InterruptedException e) {}
+        try {
+            Thread.sleep(10);
+        } catch (InterruptedException e) {
+        }
 
         // Act: Propagate again
         propagationService.propagateDeletion(user.getId());

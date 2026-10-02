@@ -1,5 +1,15 @@
 package com.udesax.identity_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.aMapWithSize;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.dto.ChangePasswordRequest;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.EmailVerificationToken;
@@ -26,6 +36,15 @@ import com.udesax.identity_service.service.TokenPair;
 import com.udesax.identity_service.service.UserService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -40,33 +59,12 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Date;
-import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.hamcrest.Matchers.aMapWithSize;
-import static org.mockito.Mockito.doThrow;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 @Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
 class AuthSessionLifecycleIntegrationTest {
 
-    private static final String JWT_SECRET =
-            "integration-secret-that-is-definitely-at-least-32-bytes-000000";
+    private static final String JWT_SECRET = "integration-secret-that-is-definitely-at-least-32-bytes-000000";
 
     // El datasource lo provee el entorno: el servicio `postgres` de docker-compose,
     // no un contenedor arrancado por el test. Aca solo fijamos el secret JWT para que
@@ -77,22 +75,50 @@ class AuthSessionLifecycleIntegrationTest {
         registry.add("internal.api-key", () -> "gateway-integration-key");
     }
 
-    @Autowired AuthService authService;
-    @Autowired AccessTokenValidationService accessTokenValidationService;
-    @Autowired JwtService jwtService;
-    @Autowired RefreshTokenService refreshTokenService;
-    @Autowired PasswordResetService passwordResetService;
-    @Autowired PasswordChangeService passwordChangeService;
-    @Autowired UserService userService;
-    @Autowired UserRepository userRepository;
-    @Autowired AuthSessionRepository authSessionRepository;
-    @Autowired EmailVerificationTokenRepository emailVerificationTokenRepository;
-    @Autowired RefreshTokenRepository refreshTokenRepository;
-    @Autowired PasswordEncoder passwordEncoder;
-    @Autowired MockMvc mockMvc;
+    @Autowired
+    AuthService authService;
 
-    @MockitoBean SecurityNotificationSender notificationSender;
-    @MockitoBean ImageStorage imageStorage;
+    @Autowired
+    AccessTokenValidationService accessTokenValidationService;
+
+    @Autowired
+    JwtService jwtService;
+
+    @Autowired
+    RefreshTokenService refreshTokenService;
+
+    @Autowired
+    PasswordResetService passwordResetService;
+
+    @Autowired
+    PasswordChangeService passwordChangeService;
+
+    @Autowired
+    UserService userService;
+
+    @Autowired
+    UserRepository userRepository;
+
+    @Autowired
+    AuthSessionRepository authSessionRepository;
+
+    @Autowired
+    EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
+    RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @MockitoBean
+    SecurityNotificationSender notificationSender;
+
+    @MockitoBean
+    ImageStorage imageStorage;
 
     private User user;
 
@@ -120,19 +146,30 @@ class AuthSessionLifecycleIntegrationTest {
         TokenPair pair = login();
         var identity = jwtService.parseAccessToken(pair.accessToken());
         String body = "{\"sub\":\"" + user.getId() + "\",\"sid\":\"" + identity.sid() + "\"}";
-        user.setRole(Role.MODERATOR); userRepository.saveAndFlush(user);
-        mockMvc.perform(post("/internal/auth/session-state").header("X-Internal-Api-Key", "gateway-integration-key")
-            .contentType("application/json").content(body))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("MODERATOR"));
+        user.setRole(Role.MODERATOR);
+        userRepository.saveAndFlush(user);
+        mockMvc.perform(post("/internal/auth/session-state")
+                        .header("X-Internal-Api-Key", "gateway-integration-key")
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("MODERATOR"));
         authService.logout(pair.accessToken());
-        mockMvc.perform(post("/internal/auth/session-state").header("X-Internal-Api-Key", "gateway-integration-key")
-            .contentType("application/json").content(body))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(post("/internal/auth/session-state")
+                        .header("X-Internal-Api-Key", "gateway-integration-key")
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
         TokenPair other = login();
-        String wrongOwner = "{\"sub\":\"" + UUID.randomUUID() + "\",\"sid\":\"" + jwtService.parseAccessToken(other.accessToken()).sid() + "\"}";
-        mockMvc.perform(post("/internal/auth/session-state").header("X-Internal-Api-Key", "gateway-integration-key")
-            .contentType("application/json").content(wrongOwner))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        String wrongOwner = "{\"sub\":\"" + UUID.randomUUID() + "\",\"sid\":\""
+                + jwtService.parseAccessToken(other.accessToken()).sid() + "\"}";
+        mockMvc.perform(post("/internal/auth/session-state")
+                        .header("X-Internal-Api-Key", "gateway-integration-key")
+                        .contentType("application/json")
+                        .content(wrongOwner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
     }
 
     @Test
@@ -143,13 +180,16 @@ class AuthSessionLifecycleIntegrationTest {
         UUID firstSid = jwtService.parseAccessToken(first.accessToken()).sid();
         UUID secondSid = jwtService.parseAccessToken(second.accessToken()).sid();
         assertThat(firstSid).isNotEqualTo(secondSid);
-        assertThat(refreshTokenService.inspect(first.refreshToken()).sessionId()).isEqualTo(firstSid);
-        assertThat(refreshTokenService.inspect(second.refreshToken()).sessionId()).isEqualTo(secondSid);
+        assertThat(refreshTokenService.inspect(first.refreshToken()).sessionId())
+                .isEqualTo(firstSid);
+        assertThat(refreshTokenService.inspect(second.refreshToken()).sessionId())
+                .isEqualTo(secondSid);
 
         TokenPair rotated = authService.refresh(first.refreshToken());
 
         assertThat(jwtService.parseAccessToken(rotated.accessToken()).sid()).isEqualTo(firstSid);
-        assertThat(refreshTokenService.inspect(rotated.refreshToken()).sessionId()).isEqualTo(firstSid);
+        assertThat(refreshTokenService.inspect(rotated.refreshToken()).sessionId())
+                .isEqualTo(firstSid);
         assertThatThrownBy(() -> refreshTokenService.inspect(first.refreshToken()))
                 .isInstanceOf(InvalidRefreshTokenException.class);
     }
@@ -159,24 +199,20 @@ class AuthSessionLifecycleIntegrationTest {
         TokenPair first = login();
         TokenPair second = login();
 
-        mockMvc.perform(post("/auth/validate")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + first.accessToken()))
+        mockMvc.perform(post("/auth/validate").header(HttpHeaders.AUTHORIZATION, "Bearer " + first.accessToken()))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$", aMapWithSize(3)))
                 .andExpect(jsonPath("$.sub").value(user.getId().toString()))
                 .andExpect(jsonPath("$.role").value("USER"));
 
-        mockMvc.perform(post("/auth/logout")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + first.accessToken()))
+        mockMvc.perform(post("/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + first.accessToken()))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        mockMvc.perform(post("/auth/validate")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + first.accessToken()))
+        mockMvc.perform(post("/auth/validate").header(HttpHeaders.AUTHORIZATION, "Bearer " + first.accessToken()))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/auth/validate")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + second.accessToken()))
+        mockMvc.perform(post("/auth/validate").header(HttpHeaders.AUTHORIZATION, "Bearer " + second.accessToken()))
                 .andExpect(status().isOk());
         assertThatThrownBy(() -> authService.refresh(first.refreshToken()))
                 .isInstanceOf(InvalidRefreshTokenException.class);
@@ -188,40 +224,57 @@ class AuthSessionLifecycleIntegrationTest {
         TokenPair pair = login();
         UUID sessionId = jwtService.parseAccessToken(pair.accessToken()).sid();
         User otherUser = newUser("beto@udesa.edu.ar", "@beto");
-        UUID otherSessionId = jwtService.parseAccessToken(
-                authService.login(otherUser.getEmail(), "Password123").accessToken()).sid();
+        UUID otherSessionId = jwtService
+                .parseAccessToken(
+                        authService.login(otherUser.getEmail(), "Password123").accessToken())
+                .sid();
         Date now = new Date();
 
         java.util.List<String> invalidTokens = java.util.List.of(
                 pair.accessToken() + "invalid-signature",
-                signedToken(user.getId().toString(), sessionId.toString(), "USER",
-                        new Date(now.getTime() - 2_000), new Date(now.getTime() - 1_000)),
-                signedToken(user.getId().toString(), null, "USER", now,
+                signedToken(
+                        user.getId().toString(),
+                        sessionId.toString(),
+                        "USER",
+                        new Date(now.getTime() - 2_000),
+                        new Date(now.getTime() - 1_000)),
+                signedToken(user.getId().toString(), null, "USER", now, new Date(now.getTime() + 60_000)),
+                signedToken("not-a-uuid", sessionId.toString(), "USER", now, new Date(now.getTime() + 60_000)),
+                signedToken(user.getId().toString(), "not-a-uuid", "USER", now, new Date(now.getTime() + 60_000)),
+                signedToken(
+                        user.getId().toString(),
+                        UUID.randomUUID().toString(),
+                        "USER",
+                        now,
                         new Date(now.getTime() + 60_000)),
-                signedToken("not-a-uuid", sessionId.toString(), "USER", now,
+                signedToken(
+                        user.getId().toString(),
+                        otherSessionId.toString(),
+                        "USER",
+                        now,
                         new Date(now.getTime() + 60_000)),
-                signedToken(user.getId().toString(), "not-a-uuid", "USER", now,
+                signedToken(
+                        UUID.randomUUID().toString(),
+                        sessionId.toString(),
+                        "USER",
+                        now,
                         new Date(now.getTime() + 60_000)),
-                signedToken(user.getId().toString(), UUID.randomUUID().toString(), "USER", now,
-                        new Date(now.getTime() + 60_000)),
-                signedToken(user.getId().toString(), otherSessionId.toString(), "USER", now,
-                        new Date(now.getTime() + 60_000)),
-                signedToken(UUID.randomUUID().toString(), sessionId.toString(), "USER", now,
-                        new Date(now.getTime() + 60_000)),
-                signedToken(user.getId().toString(), sessionId.toString(), "NOT_A_ROLE", now,
+                signedToken(
+                        user.getId().toString(),
+                        sessionId.toString(),
+                        "NOT_A_ROLE",
+                        now,
                         new Date(now.getTime() + 60_000)));
 
         for (String invalidToken : invalidTokens) {
-            mockMvc.perform(post("/auth/validate")
-                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + invalidToken))
+            mockMvc.perform(post("/auth/validate").header(HttpHeaders.AUTHORIZATION, "Bearer " + invalidToken))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.error").value("Token de acceso inválido"));
         }
 
         user.setStatus(AccountStatus.SUSPENDED);
         userRepository.saveAndFlush(user);
-        mockMvc.perform(post("/auth/validate")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + pair.accessToken()))
+        mockMvc.perform(post("/auth/validate").header(HttpHeaders.AUTHORIZATION, "Bearer " + pair.accessToken()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("Token de acceso inválido"));
     }
@@ -240,7 +293,8 @@ class AuthSessionLifecycleIntegrationTest {
         assertInvalid(second);
         User updated = userRepository.findById(user.getId()).orElseThrow();
         assertThat(updated.getPasswordResetToken()).isNull();
-        assertThat(passwordEncoder.matches("NuevaPassword123", updated.getPasswordHash())).isTrue();
+        assertThat(passwordEncoder.matches("NuevaPassword123", updated.getPasswordHash()))
+                .isTrue();
     }
 
     @Test
@@ -248,8 +302,8 @@ class AuthSessionLifecycleIntegrationTest {
         TokenPair first = login();
         TokenPair second = login();
 
-        passwordChangeService.change(user.getId(),
-                new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123"));
+        passwordChangeService.change(
+                user.getId(), new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123"));
 
         assertInvalid(first);
         assertInvalid(second);
@@ -283,8 +337,8 @@ class AuthSessionLifecycleIntegrationTest {
                 .isBefore(thirdAttemptAt.plus(Duration.ofMinutes(16)));
         assertSessionsRemainActive(first, second);
 
-        assertThatThrownBy(() -> passwordChangeService.change(user.getId(),
-                new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123")))
+        assertThatThrownBy(() -> passwordChangeService.change(
+                        user.getId(), new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123")))
                 .isInstanceOf(AccountLockedException.class);
         User stillLocked = userRepository.findById(user.getId()).orElseThrow();
         assertThat(stillLocked.getLockedUntil()).isEqualTo(locked.getLockedUntil());
@@ -292,13 +346,14 @@ class AuthSessionLifecycleIntegrationTest {
 
         stillLocked.setLockedUntil(Instant.now().minusSeconds(1));
         userRepository.saveAndFlush(stillLocked);
-        passwordChangeService.change(user.getId(),
-                new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123"));
+        passwordChangeService.change(
+                user.getId(), new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123"));
 
         User changed = userRepository.findById(user.getId()).orElseThrow();
         assertThat(changed.getFailedPasswordChangeAttempts()).isZero();
         assertThat(changed.getLockedUntil()).isNull();
-        assertThat(passwordEncoder.matches("NuevaPassword123", changed.getPasswordHash())).isTrue();
+        assertThat(passwordEncoder.matches("NuevaPassword123", changed.getPasswordHash()))
+                .isTrue();
         assertInvalid(first);
         assertInvalid(second);
     }
@@ -387,8 +442,13 @@ class AuthSessionLifecycleIntegrationTest {
 
         userService.verifyEmail(token.getToken());
 
-        assertThat(userRepository.findById(user.getId()).orElseThrow().isEmailVerified()).isTrue();
-        assertThat(emailVerificationTokenRepository.findById(token.getId()).orElseThrow().isUsed()).isTrue();
+        assertThat(userRepository.findById(user.getId()).orElseThrow().isEmailVerified())
+                .isTrue();
+        assertThat(emailVerificationTokenRepository
+                        .findById(token.getId())
+                        .orElseThrow()
+                        .isUsed())
+                .isTrue();
     }
 
     @Test
@@ -404,8 +464,7 @@ class AuthSessionLifecycleIntegrationTest {
             ready.await();
             start.countDown();
 
-            assertThat(java.util.List.of(first.get(), second.get()))
-                    .containsExactlyInAnyOrder(true, false);
+            assertThat(java.util.List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
         } finally {
             executor.shutdownNow();
         }
@@ -415,17 +474,20 @@ class AuthSessionLifecycleIntegrationTest {
     void falloPosteriorALaRevocacionHaceRollbackCompleto() {
         TokenPair pair = login();
         doThrow(new IllegalStateException("notification unavailable"))
-                .when(notificationSender).sendPasswordChanged(user.getEmail());
+                .when(notificationSender)
+                .sendPasswordChanged(user.getEmail());
 
-        assertThatThrownBy(() -> passwordChangeService.change(user.getId(),
-                new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123")))
+        assertThatThrownBy(() -> passwordChangeService.change(
+                        user.getId(), new ChangePasswordRequest("Password123", "NuevaPassword123", "NuevaPassword123")))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(accessTokenValidationService.validate(pair.accessToken()).sub())
                 .isEqualTo(user.getId());
         assertThat(refreshTokenService.inspect(pair.refreshToken()).userId()).isEqualTo(user.getId());
-        assertThat(passwordEncoder.matches("Password123",
-                userRepository.findById(user.getId()).orElseThrow().getPasswordHash())).isTrue();
+        assertThat(passwordEncoder.matches(
+                        "Password123",
+                        userRepository.findById(user.getId()).orElseThrow().getPasswordHash()))
+                .isTrue();
     }
 
     private boolean refreshAfterBarrier(String refreshToken, CountDownLatch ready, CountDownLatch start)
@@ -449,8 +511,7 @@ class AuthSessionLifecycleIntegrationTest {
         if (sessionId != null) {
             builder.claim("sid", sessionId);
         }
-        return builder
-                .signWith(Keys.hmacShaKeyFor(JWT_SECRET.getBytes(StandardCharsets.UTF_8)))
+        return builder.signWith(Keys.hmacShaKeyFor(JWT_SECRET.getBytes(StandardCharsets.UTF_8)))
                 .compact();
     }
 

@@ -1,17 +1,16 @@
 package com.udesax.identity_service.service;
 
-import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-
-import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.UUID;
+import javax.crypto.SecretKey;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
 
 @Service
 public class JwtService {
@@ -41,11 +40,7 @@ public class JwtService {
     }
 
     public Claims parseAndValidate(String token) {
-        return Jwts.parser()
-                .verifyWith(key)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+        return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
     }
 
     public UUID getUserId(String token) {
@@ -57,8 +52,12 @@ public class JwtService {
         String subject = claims.getSubject();
         String sessionId = claims.get("sid", String.class);
         String role = claims.get("role", String.class);
-        if (subject == null || sessionId == null || role == null || role.isBlank()
-                || claims.getIssuedAt() == null || claims.getExpiration() == null) {
+        if (subject == null
+                || sessionId == null
+                || role == null
+                || role.isBlank()
+                || claims.getIssuedAt() == null
+                || claims.getExpiration() == null) {
             throw new IllegalArgumentException("Access JWT incompleto");
         }
         Role.valueOf(role);

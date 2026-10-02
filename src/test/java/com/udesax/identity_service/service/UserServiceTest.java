@@ -1,5 +1,13 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.EmailVerificationToken;
 import com.udesax.identity_service.entity.User;
@@ -11,11 +19,14 @@ import com.udesax.identity_service.exception.InvalidPasswordException;
 import com.udesax.identity_service.exception.InvalidRegistrationFieldException;
 import com.udesax.identity_service.exception.InvalidUsernameFormatException;
 import com.udesax.identity_service.exception.TermsNotAcceptedException;
-import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
 import com.udesax.identity_service.exception.UserNotFoundException;
-import com.udesax.identity_service.dto.UpdatePrivacyRequest;
+import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
 import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,26 +37,23 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.Instant;
-import java.util.Optional;
-import java.util.List;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
 
-    @Mock private UserRepository userRepository;
-    @Mock private PasswordEncoder passwordEncoder;
-    @Mock private EmailVerificationTokenRepository tokenRepository;
-    @Mock private VerificationEmailSender verificationEmailSender;
-    @InjectMocks private UserService userService;
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private EmailVerificationTokenRepository tokenRepository;
+
+    @Mock
+    private VerificationEmailSender verificationEmailSender;
+
+    @InjectMocks
+    private UserService userService;
 
     @Test
     void activeUsersPreservaElOrdenSolicitadoYOmitieCuentasNoActivasOInexistentes() {
@@ -68,18 +76,18 @@ class UserServiceTest {
         UUID userId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> userService.activeUser(userId))
-                .isInstanceOf(UserNotFoundException.class);
+        assertThatThrownBy(() -> userService.activeUser(userId)).isInstanceOf(UserNotFoundException.class);
     }
 
     @ParameterizedTest
-    @EnumSource(value = AccountStatus.class, names = {"SUSPENDED", "DELETED"})
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"SUSPENDED", "DELETED"})
     void activeUserConUsuarioNoActivoLanzaAccountSuspended(AccountStatus status) {
         UUID userId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, status)));
 
-        assertThatThrownBy(() -> userService.activeUser(userId))
-                .isInstanceOf(AccountSuspendedException.class);
+        assertThatThrownBy(() -> userService.activeUser(userId)).isInstanceOf(AccountSuspendedException.class);
     }
 
     private User user(UUID id, AccountStatus status) {
@@ -100,8 +108,7 @@ class UserServiceTest {
     @Test
     void alRegistrar_conEmailDuplicado_esCaseInsensitive_lanzaExcepcion() {
         when(userRepository.existsByEmail("ana@udesa.edu.ar")).thenReturn(true);
-        assertThatThrownBy(() -> userService.register(
-                "Ana@UDESA.edu.ar", "Password123", "@ana", "Ana", true))
+        assertThatThrownBy(() -> userService.register("Ana@UDESA.edu.ar", "Password123", "@ana", "Ana", true))
                 .isInstanceOf(EmailAlreadyExistsException.class);
         verify(userRepository, never()).save(any(User.class));
     }
@@ -109,15 +116,13 @@ class UserServiceTest {
     @Test
     void alRegistrarConEmailNuevo_seGuardaNormalizadoAMinusculas() {
         prepareSuccessfulRegistration();
-        User result = userService.register(
-                "Ana@UDESA.edu.ar", "Password123", "@ana", "Ana", true);
+        User result = userService.register("Ana@UDESA.edu.ar", "Password123", "@ana", "Ana", true);
         assertThat(result.getEmail()).isEqualTo("ana@udesa.edu.ar");
     }
 
     @Test
     void alRegistrarConEmailMalFormado_lanzaExcepcion() {
-        assertThatThrownBy(() -> userService.register(
-                "esto-no-es-un-email", "Password123", "@ana", "Ana", true))
+        assertThatThrownBy(() -> userService.register("esto-no-es-un-email", "Password123", "@ana", "Ana", true))
                 .isInstanceOf(InvalidEmailFormatException.class);
         verify(userRepository, never()).save(any(User.class));
     }
@@ -138,8 +143,7 @@ class UserServiceTest {
 
     @Test
     void alRegistrarConUsernameInvalido_lanzaExcepcion() {
-        assertThatThrownBy(() -> userService.register(
-                "ana@udesa.edu.ar", "Password123", "ana", "Ana", true))
+        assertThatThrownBy(() -> userService.register("ana@udesa.edu.ar", "Password123", "ana", "Ana", true))
                 .isInstanceOf(InvalidUsernameFormatException.class);
     }
 
@@ -154,8 +158,7 @@ class UserServiceTest {
     void alRegistrar_conUsernameDuplicadoCaseInsensitive_lanzaExcepcion() {
         when(userRepository.existsByEmail("john@udesa.edu.ar")).thenReturn(false);
         when(userRepository.existsByUsernameNormalized("@johndoe")).thenReturn(true);
-        assertThatThrownBy(() -> userService.register(
-                "john@udesa.edu.ar", "Password123", "@JohnDoe", "John", true))
+        assertThatThrownBy(() -> userService.register("john@udesa.edu.ar", "Password123", "@JohnDoe", "John", true))
                 .isInstanceOf(UsernameAlreadyExistsException.class);
         verify(userRepository, never()).save(any(User.class));
     }
@@ -167,8 +170,7 @@ class UserServiceTest {
         when(passwordEncoder.encode("Password123")).thenReturn("hash-simulado");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        User resultado = userService.register(
-                "john@udesa.edu.ar", "Password123", "@JohnDoe", "John", true);
+        User resultado = userService.register("john@udesa.edu.ar", "Password123", "@JohnDoe", "John", true);
 
         assertThat(resultado.getUsername()).isEqualTo("@JohnDoe");
         assertThat(resultado.getUsernameNormalized()).isEqualTo("@johndoe");
@@ -176,15 +178,13 @@ class UserServiceTest {
 
     @Test
     void alRegistrarConPasswordDebil_lanzaExcepcion() {
-        assertThatThrownBy(() -> userService.register(
-                "ana@udesa.edu.ar", "password", "@ana", "Ana", true))
+        assertThatThrownBy(() -> userService.register("ana@udesa.edu.ar", "password", "@ana", "Ana", true))
                 .isInstanceOf(InvalidPasswordException.class);
     }
 
     @Test
     void alRegistrarConCampoObligatorioVacio_lanzaExcepcion() {
-        assertThatThrownBy(() -> userService.register(
-                " ", "Password123", "@ana", "Ana", true))
+        assertThatThrownBy(() -> userService.register(" ", "Password123", "@ana", "Ana", true))
                 .isInstanceOf(InvalidRegistrationFieldException.class);
     }
 
@@ -192,8 +192,7 @@ class UserServiceTest {
     void alRegistrar_creaCuentaNoVerificadaYTokenValidoPor24Horas() {
         prepareSuccessfulRegistration();
         User result = register(true);
-        ArgumentCaptor<EmailVerificationToken> captor =
-                ArgumentCaptor.forClass(EmailVerificationToken.class);
+        ArgumentCaptor<EmailVerificationToken> captor = ArgumentCaptor.forClass(EmailVerificationToken.class);
         verify(tokenRepository).save(captor.capture());
         EmailVerificationToken token = captor.getValue();
         assertThat(result.isEmailVerified()).isFalse();
@@ -218,8 +217,8 @@ class UserServiceTest {
     void alVerificarTokenExpirado_lanzaExcepcion() {
         User user = new User();
         Instant createdAt = Instant.now().minusSeconds(90_000);
-        EmailVerificationToken token = EmailVerificationToken.create(
-                user, "token-expirado", createdAt, createdAt.plusSeconds(86_400));
+        EmailVerificationToken token =
+                EmailVerificationToken.create(user, "token-expirado", createdAt, createdAt.plusSeconds(86_400));
         when(tokenRepository.findByToken("token-expirado")).thenReturn(Optional.of(token));
         assertThatThrownBy(() -> userService.verifyEmail("token-expirado"))
                 .isInstanceOf(EmailVerificationTokenExpiredException.class);
@@ -239,8 +238,8 @@ class UserServiceTest {
         assertThat(previousToken.isUsed()).isTrue();
         verify(tokenRepository).save(previousToken);
         verify(tokenRepository, org.mockito.Mockito.times(2)).save(any(EmailVerificationToken.class));
-        verify(verificationEmailSender).sendVerificationToken(
-                org.mockito.ArgumentMatchers.eq("ana@udesa.edu.ar"), any(String.class));
+        verify(verificationEmailSender)
+                .sendVerificationToken(org.mockito.ArgumentMatchers.eq("ana@udesa.edu.ar"), any(String.class));
     }
 
     @Test
@@ -299,7 +298,6 @@ class UserServiceTest {
     }
 
     private User register(boolean termsAccepted) {
-        return userService.register(
-                "ana@udesa.edu.ar", "Password123", "@ana", "Ana", termsAccepted);
+        return userService.register("ana@udesa.edu.ar", "Password123", "@ana", "Ana", termsAccepted);
     }
 }

@@ -13,10 +13,8 @@ class RestClientConfigTest {
     void configuresFiniteConnectAndReadTimeouts() {
         RestTemplate template = new RestClientConfig().restTemplate(1000L, 2000L);
 
-        assertThat(template.getRequestFactory())
-                .isInstanceOf(SimpleClientHttpRequestFactory.class);
-        SimpleClientHttpRequestFactory factory =
-                (SimpleClientHttpRequestFactory) template.getRequestFactory();
+        assertThat(template.getRequestFactory()).isInstanceOf(SimpleClientHttpRequestFactory.class);
+        SimpleClientHttpRequestFactory factory = (SimpleClientHttpRequestFactory) template.getRequestFactory();
         assertThat(ReflectionTestUtils.getField(factory, "connectTimeout")).isEqualTo(1000);
         assertThat(ReflectionTestUtils.getField(factory, "readTimeout")).isEqualTo(2000);
     }

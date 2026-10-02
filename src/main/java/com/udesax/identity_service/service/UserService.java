@@ -1,45 +1,43 @@
 package com.udesax.identity_service.service;
 
+import com.udesax.identity_service.dto.UpdatePrivacyRequest;
+import com.udesax.identity_service.dto.UpdateProfileRequest;
+import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.EmailVerificationToken;
 import com.udesax.identity_service.entity.User;
-import com.udesax.identity_service.entity.AccountStatus;
-import com.udesax.identity_service.dto.UpdateProfileRequest;
+import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
 import com.udesax.identity_service.exception.EmailVerificationTokenExpiredException;
 import com.udesax.identity_service.exception.EmailVerificationTokenNotFoundException;
+import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidEmailFormatException;
-import com.udesax.identity_service.exception.InvalidPasswordException;
 import com.udesax.identity_service.exception.InvalidRegistrationFieldException;
 import com.udesax.identity_service.exception.InvalidUsernameFormatException;
-import com.udesax.identity_service.exception.InvalidCredentialsException;
-import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.TermsNotAcceptedException;
-import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
 import com.udesax.identity_service.exception.UserNotFoundException;
+import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
 import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
-import com.udesax.identity_service.dto.UpdatePrivacyRequest;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.UUID;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class UserService {
 
     // Package-private: el alta de administradores (#50) aplica las mismas reglas.
-    static final Pattern EMAIL_PATTERN = Pattern.compile(
-            "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+    static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     static final Pattern USERNAME_PATTERN = Pattern.compile("^@[A-Za-z0-9_]{3,14}$");
 
     private final UserRepository userRepository;
@@ -50,8 +48,7 @@ public class UserService {
     private final AuthSessionService authSessionService;
     private final ImageCleanup imageCleanup;
 
-    public User register(String email, String rawPassword, String username, String displayName,
-            boolean termsAccepted) {
+    public User register(String email, String rawPassword, String username, String displayName, boolean termsAccepted) {
         requireText(email, "email");
         requireText(rawPassword, "password");
         requireText(username, "username");
@@ -89,18 +86,17 @@ public class UserService {
         user.setTermsAcceptedAt(Instant.now());
 
         User savedUser = userRepository.save(user);
-        EmailVerificationToken verificationToken = EmailVerificationToken.create(
-                savedUser, UUID.randomUUID().toString());
+        EmailVerificationToken verificationToken =
+                EmailVerificationToken.create(savedUser, UUID.randomUUID().toString());
         tokenRepository.save(verificationToken);
-        verificationEmailSender.sendVerificationToken(
-                savedUser.getEmail(), verificationToken.getToken());
+        verificationEmailSender.sendVerificationToken(savedUser.getEmail(), verificationToken.getToken());
         return savedUser;
     }
 
     @Transactional
     public void verifyEmail(String tokenValue) {
-        EmailVerificationToken token = tokenRepository.findByToken(tokenValue)
-                .orElseThrow(EmailVerificationTokenNotFoundException::new);
+        EmailVerificationToken token =
+                tokenRepository.findByToken(tokenValue).orElseThrow(EmailVerificationTokenNotFoundException::new);
         if (token.isUsed()) {
             throw new EmailVerificationTokenNotFoundException();
         }
@@ -116,16 +112,15 @@ public class UserService {
 
     public void resendVerification(String email) {
         String normalizedEmail = email.toLowerCase();
-        User user = userRepository.findByEmail(normalizedEmail)
-                .orElseThrow(UserNotFoundException::new);
+        User user = userRepository.findByEmail(normalizedEmail).orElseThrow(UserNotFoundException::new);
 
         tokenRepository.findAllByUserAndUsedFalse(user).forEach(previousToken -> {
             previousToken.markAsUsed();
             tokenRepository.save(previousToken);
         });
 
-        EmailVerificationToken newToken = EmailVerificationToken.create(
-                user, UUID.randomUUID().toString());
+        EmailVerificationToken newToken =
+                EmailVerificationToken.create(user, UUID.randomUUID().toString());
         tokenRepository.save(newToken);
         verificationEmailSender.sendVerificationToken(user.getEmail(), newToken.getToken());
     }
@@ -222,7 +217,9 @@ public class UserService {
     }
 
     private String sanitize(String value) {
-        return value == null ? null : HtmlUtils.htmlEscape(HtmlUtils.htmlUnescape(value)).trim();
+        return value == null
+                ? null
+                : HtmlUtils.htmlEscape(HtmlUtils.htmlUnescape(value)).trim();
     }
 
     private void requireText(String value, String field) {

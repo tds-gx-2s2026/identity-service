@@ -32,105 +32,107 @@ import org.springframework.test.web.servlet.MockMvc;
 @Tag("integration")
 class UserSearchHttpTest {
 
-  @Autowired private MockMvc mvc;
-  @Autowired private UserRepository users;
-  @MockitoBean private AccessTokenValidationService accessTokenValidationService;
-  // Este test ejercita el stack HTTP completo, pero no le compete la
-  // disponibilidad real de social-service (eso lo cubre SocialBlockClientTest
-  // y UserSearchServiceTest); sin este mock, cada corrida intentaria una
-  // llamada de red real y fallaria por timeout/conexion rechazada.
-  @MockitoBean private SocialBlockClient socialBlockClient;
+    @Autowired
+    private MockMvc mvc;
 
-  @BeforeEach
-  void authenticateAnyBearer() {
-    when(accessTokenValidationService.validate(anyString()))
-        .thenReturn(new AuthenticatedSession(UUID.randomUUID(), Role.USER, UUID.randomUUID()));
-    when(socialBlockClient.blockedIdsFor(any())).thenReturn(List.of());
-  }
+    @Autowired
+    private UserRepository users;
 
-  @AfterEach
-  void clean() {
-    users.deleteAll();
-  }
+    @MockitoBean
+    private AccessTokenValidationService accessTokenValidationService;
+    // Este test ejercita el stack HTTP completo, pero no le compete la
+    // disponibilidad real de social-service (eso lo cubre SocialBlockClientTest
+    // y UserSearchServiceTest); sin este mock, cada corrida intentaria una
+    // llamada de red real y fallaria por timeout/conexion rechazada.
+    @MockitoBean
+    private SocialBlockClient socialBlockClient;
 
-  private void user(String handle, String displayName, boolean isPrivate) {
-    User u = new User();
-    u.setUsername("@" + handle);
-    u.setUsernameNormalized("@" + handle.toLowerCase());
-    u.setDisplayName(displayName);
-    u.setEmail(handle + "@example.com");
-    u.setPasswordHash("x");
-    u.setStatus(AccountStatus.ACTIVE);
-    u.setPrivate(isPrivate);
-    users.saveAndFlush(u);
-  }
-
-  @Test
-  void findsPartialCaseInsensitiveIncludingPrivateAccounts() throws Exception {
-    user("juanperez", "Juan Perez", false);
-    user("anaprivate", "Ana Juana", true); // matches 'juan' via display name; private
-    user("otro", "Otro", false);
-
-    mvc.perform(
-            get("/users/search").param("q", "JUAN").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items.length()").value(2))
-        .andExpect(jsonPath("$.items[0].username").value("@juanperez")) // handle prefix ranks first
-        .andExpect(
-            jsonPath("$.items[?(@.username=='@anaprivate')].isPrivate").value(true));
-  }
-
-  @Test
-  void paginatesTwentyPerPageWithCursor() throws Exception {
-    for (int i = 0; i < 25; i++) {
-      user("juan" + String.format("%02d", i), "x", false);
+    @BeforeEach
+    void authenticateAnyBearer() {
+        when(accessTokenValidationService.validate(anyString()))
+                .thenReturn(new AuthenticatedSession(UUID.randomUUID(), Role.USER, UUID.randomUUID()));
+        when(socialBlockClient.blockedIdsFor(any())).thenReturn(List.of());
     }
 
-    mvc.perform(
-            get("/users/search").param("q", "juan").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items.length()").value(20))
-        .andExpect(jsonPath("$.nextCursor").isNotEmpty());
-  }
+    @AfterEach
+    void clean() {
+        users.deleteAll();
+    }
 
-  @Test
-  void omitsBlockedUsersFromResults() throws Exception {
-    // El criterio titular de #198 de punta a punta: la SQL la prueba
-    // UserSearchPersistenceTest y el cableado UserSearchServiceTest, pero sin
-    // este test que un bloqueado no aparezca en el JSON solo valia por
-    // composicion.
-    user("juanperez", "Juan Perez", false);
-    user("juanbloqueado", "Juan Bloqueado", false);
-    UUID blocked = users.findByUsernameNormalized("@juanbloqueado").orElseThrow().getId();
-    when(socialBlockClient.blockedIdsFor(any())).thenReturn(List.of(blocked));
+    private void user(String handle, String displayName, boolean isPrivate) {
+        User u = new User();
+        u.setUsername("@" + handle);
+        u.setUsernameNormalized("@" + handle.toLowerCase());
+        u.setDisplayName(displayName);
+        u.setEmail(handle + "@example.com");
+        u.setPasswordHash("x");
+        u.setStatus(AccountStatus.ACTIVE);
+        u.setPrivate(isPrivate);
+        users.saveAndFlush(u);
+    }
 
-    mvc.perform(
-            get("/users/search").param("q", "juan").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items.length()").value(1))
-        .andExpect(jsonPath("$.items[0].username").value("@juanperez"));
-  }
+    @Test
+    void findsPartialCaseInsensitiveIncludingPrivateAccounts() throws Exception {
+        user("juanperez", "Juan Perez", false);
+        user("anaprivate", "Ana Juana", true); // matches 'juan' via display name; private
+        user("otro", "Otro", false);
 
-  @Test
-  void rejectsEmptyQuery() throws Exception {
-    // Se fija el cuerpo ademas del status: `handleBusinessError` devolvia
-    // `400 BAD_REQUEST "..."` via getMessage() y el handler nuevo devuelve
-    // solo el reason. Mobile renderiza `error` tal cual, asi que el contrato
-    // queda anclado.
-    mvc.perform(
-            get("/users/search").param("q", "   ").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error").value("Búsqueda inválida"));
-  }
+        mvc.perform(get("/users/search").param("q", "JUAN").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].username").value("@juanperez")) // handle prefix ranks first
+                .andExpect(jsonPath("$.items[?(@.username=='@anaprivate')].isPrivate")
+                        .value(true));
+    }
 
-  @Test
-  void rejectsMalformedCursor() throws Exception {
-    mvc.perform(
-            get("/users/search")
-                .param("q", "juan")
-                .param("cursor", "!!notbase64!!")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error").value("Cursor de búsqueda inválido"));
-  }
+    @Test
+    void paginatesTwentyPerPageWithCursor() throws Exception {
+        for (int i = 0; i < 25; i++) {
+            user("juan" + String.format("%02d", i), "x", false);
+        }
+
+        mvc.perform(get("/users/search").param("q", "juan").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(20))
+                .andExpect(jsonPath("$.nextCursor").isNotEmpty());
+    }
+
+    @Test
+    void omitsBlockedUsersFromResults() throws Exception {
+        // El criterio titular de #198 de punta a punta: la SQL la prueba
+        // UserSearchPersistenceTest y el cableado UserSearchServiceTest, pero sin
+        // este test que un bloqueado no aparezca en el JSON solo valia por
+        // composicion.
+        user("juanperez", "Juan Perez", false);
+        user("juanbloqueado", "Juan Bloqueado", false);
+        UUID blocked =
+                users.findByUsernameNormalized("@juanbloqueado").orElseThrow().getId();
+        when(socialBlockClient.blockedIdsFor(any())).thenReturn(List.of(blocked));
+
+        mvc.perform(get("/users/search").param("q", "juan").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].username").value("@juanperez"));
+    }
+
+    @Test
+    void rejectsEmptyQuery() throws Exception {
+        // Se fija el cuerpo ademas del status: `handleBusinessError` devolvia
+        // `400 BAD_REQUEST "..."` via getMessage() y el handler nuevo devuelve
+        // solo el reason. Mobile renderiza `error` tal cual, asi que el contrato
+        // queda anclado.
+        mvc.perform(get("/users/search").param("q", "   ").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Búsqueda inválida"));
+    }
+
+    @Test
+    void rejectsMalformedCursor() throws Exception {
+        mvc.perform(get("/users/search")
+                        .param("q", "juan")
+                        .param("cursor", "!!notbase64!!")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Cursor de búsqueda inválido"));
+    }
 }

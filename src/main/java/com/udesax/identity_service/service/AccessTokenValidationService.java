@@ -39,8 +39,8 @@ public class AccessTokenValidationService {
 
     private User requireActiveUser(AccessTokenIdentity identity, boolean lockForUpdate) {
         User user = (lockForUpdate
-                ? userRepository.findByIdForUpdate(identity.sub())
-                : userRepository.findById(identity.sub()))
+                        ? userRepository.findByIdForUpdate(identity.sub())
+                        : userRepository.findById(identity.sub()))
                 .orElseThrow(InvalidAccessTokenException::new);
         if (user.getStatus() != AccountStatus.ACTIVE) {
             throw new InvalidAccessTokenException();

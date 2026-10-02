@@ -5,15 +5,14 @@ import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
 import com.udesax.identity_service.exception.PasswordResetTokenExpiredException;
 import com.udesax.identity_service.exception.PasswordResetTokenNotFoundException;
 import com.udesax.identity_service.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -30,8 +29,8 @@ public class PasswordResetService {
 
     public void requestPasswordReset(String identifier) {
         String normalized = identifier.toLowerCase();
-        Optional<User> maybeUser = userRepository.findByEmail(normalized)
-                .or(() -> userRepository.findByUsernameNormalized(normalized));
+        Optional<User> maybeUser =
+                userRepository.findByEmail(normalized).or(() -> userRepository.findByUsernameNormalized(normalized));
 
         if (maybeUser.isEmpty()) {
             return;
@@ -62,7 +61,8 @@ public class PasswordResetService {
 
     @Transactional
     public void resetPassword(String token, String newPassword) {
-        User user = userRepository.findByPasswordResetTokenForUpdate(token)
+        User user = userRepository
+                .findByPasswordResetTokenForUpdate(token)
                 .orElseThrow(PasswordResetTokenNotFoundException::new);
 
         if (user.getPasswordResetTokenExpiresAt().isBefore(Instant.now())) {

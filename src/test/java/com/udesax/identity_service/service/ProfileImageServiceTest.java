@@ -1,8 +1,18 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.InvalidImageException;
 import com.udesax.identity_service.repository.UserRepository;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -10,29 +20,26 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
-import java.io.InputStream;
-import java.io.ByteArrayOutputStream;
-import java.awt.image.BufferedImage;
-import java.util.UUID;
-
-import javax.imageio.ImageIO;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-
 @ExtendWith(MockitoExtension.class)
 class ProfileImageServiceTest {
-    @Mock UserService userService;
-    @Mock UserRepository userRepository;
-    @Mock ImageStorage storage;
-    @Mock ImageCleanup imageCleanup;
+    @Mock
+    UserService userService;
+
+    @Mock
+    UserRepository userRepository;
+
+    @Mock
+    ImageStorage storage;
+
+    @Mock
+    ImageCleanup imageCleanup;
+
     ProfileImageService service;
     User user;
     UUID userId;
 
-    @BeforeEach void setUp() {
+    @BeforeEach
+    void setUp() {
         service = new ProfileImageService(userService, userRepository, storage, imageCleanup);
         userId = UUID.randomUUID();
         user = new User();
@@ -40,7 +47,8 @@ class ProfileImageServiceTest {
         when(userService.activeUser(userId)).thenReturn(user);
     }
 
-    @Test void aceptaPngPorFirmaYReemplazaAvatarAnterior() throws Exception {
+    @Test
+    void aceptaPngPorFirmaYReemplazaAvatarAnterior() throws Exception {
         user.setAvatarKey("old.png");
         byte[] png = image("png");
         MockMultipartFile file = new MockMultipartFile("file", "malware.exe", "application/octet-stream", png);
@@ -56,7 +64,8 @@ class ProfileImageServiceTest {
         verify(storage, never()).delete(any());
     }
 
-    @Test void aceptaJpegCompletoAunqueElMimeYLaExtensionNoSeanConfiables() throws Exception {
+    @Test
+    void aceptaJpegCompletoAunqueElMimeYLaExtensionNoSeanConfiables() throws Exception {
         byte[] jpeg = image("jpg");
         MockMultipartFile file = new MockMultipartFile("file", "archivo.bin", "application/octet-stream", jpeg);
         when(storage.store(any(InputStream.class), eq(file.getSize()), eq(10L * 1024 * 1024), eq("jpg")))
@@ -69,31 +78,35 @@ class ProfileImageServiceTest {
         verify(imageCleanup).deleteOnRollback("header.jpg");
     }
 
-    @Test void rechazaPngTruncadoAunqueLaFirmaSeaValida() {
+    @Test
+    void rechazaPngTruncadoAunqueLaFirmaSeaValida() {
         byte[] truncated = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1};
-        assertThatThrownBy(() -> service.updateAvatar(userId,
-                new MockMultipartFile("file", "foto.png", "image/png", truncated)))
+        assertThatThrownBy(() ->
+                        service.updateAvatar(userId, new MockMultipartFile("file", "foto.png", "image/png", truncated)))
                 .isInstanceOf(InvalidImageException.class);
         verifyNoInteractions(storage, imageCleanup);
     }
 
-    @Test void rechazaJpegSinEstructuraCompleta() {
+    @Test
+    void rechazaJpegSinEstructuraCompleta() {
         byte[] fake = {(byte) 0xff, (byte) 0xd8, (byte) 0xff, 0x01, 0x02};
-        assertThatThrownBy(() -> service.updateAvatar(userId,
-                new MockMultipartFile("file", "foto.jpg", "image/jpeg", fake)))
+        assertThatThrownBy(() ->
+                        service.updateAvatar(userId, new MockMultipartFile("file", "foto.jpg", "image/jpeg", fake)))
                 .isInstanceOf(InvalidImageException.class);
         verifyNoInteractions(storage, imageCleanup);
     }
 
-    @Test void rechazaContenidoQueNoEsJpgNiPng() {
+    @Test
+    void rechazaContenidoQueNoEsJpgNiPng() {
         byte[] script = "<script>alert(1)</script>".getBytes();
-        assertThatThrownBy(() -> service.updateAvatar(userId,
-                new MockMultipartFile("file", "foto.png", "image/png", script)))
+        assertThatThrownBy(() ->
+                        service.updateAvatar(userId, new MockMultipartFile("file", "foto.png", "image/png", script)))
                 .isInstanceOf(InvalidImageException.class);
         verifyNoInteractions(storage, imageCleanup);
     }
 
-    @Test void eliminarAvatarVuelveAlDefault() {
+    @Test
+    void eliminarAvatarVuelveAlDefault() {
         user.setAvatarKey("old.jpg");
         when(userRepository.save(user)).thenReturn(user);
         User result = service.deleteAvatar(userId);
@@ -102,7 +115,8 @@ class ProfileImageServiceTest {
         verify(storage, never()).delete(any());
     }
 
-    @Test void eliminarPortadaProgramaBorradoPostCommit() {
+    @Test
+    void eliminarPortadaProgramaBorradoPostCommit() {
         user.setHeaderKey("old-header.jpg");
         when(userRepository.save(user)).thenReturn(user);
         User result = service.deleteHeader(userId);
@@ -111,7 +125,8 @@ class ProfileImageServiceTest {
         verify(storage, never()).delete(any());
     }
 
-    @Test void siFallaSaveElNuevoQuedaProgramadoParaRollbackYElAnteriorNoSeBorra() throws Exception {
+    @Test
+    void siFallaSaveElNuevoQuedaProgramadoParaRollbackYElAnteriorNoSeBorra() throws Exception {
         user.setAvatarKey("old.png");
         byte[] png = image("png");
         MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", png);
@@ -119,17 +134,18 @@ class ProfileImageServiceTest {
                 .thenReturn("new.png");
         when(userRepository.save(user)).thenThrow(new RuntimeException("Falla en base de datos"));
 
-        assertThatThrownBy(() -> service.updateAvatar(userId, file))
-                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> service.updateAvatar(userId, file)).isInstanceOf(RuntimeException.class);
 
         verify(imageCleanup).deleteOnRollback("new.png");
         verify(imageCleanup, never()).deleteAfterCommit(any());
         verify(storage, never()).delete(any());
     }
 
-    @Test void registraBorradoEnRollbackAunqueFalleElCierreDelStream() throws Exception {
+    @Test
+    void registraBorradoEnRollbackAunqueFalleElCierreDelStream() throws Exception {
         byte[] png = image("png");
-        org.springframework.web.multipart.MultipartFile file = mock(org.springframework.web.multipart.MultipartFile.class);
+        org.springframework.web.multipart.MultipartFile file =
+                mock(org.springframework.web.multipart.MultipartFile.class);
         when(file.isEmpty()).thenReturn(false);
         when(file.getSize()).thenReturn((long) png.length);
 
@@ -154,10 +170,12 @@ class ProfileImageServiceTest {
         verify(imageCleanup).deleteOnRollback("new.png");
     }
 
-    @Test void aceptaAvatarDeExactamente5MiB() throws Exception {
+    @Test
+    void aceptaAvatarDeExactamente5MiB() throws Exception {
         long fiveMib = 5L * 1024 * 1024;
         byte[] png = image("png");
-        org.springframework.web.multipart.MultipartFile file = mock(org.springframework.web.multipart.MultipartFile.class);
+        org.springframework.web.multipart.MultipartFile file =
+                mock(org.springframework.web.multipart.MultipartFile.class);
         when(file.isEmpty()).thenReturn(false);
         when(file.getSize()).thenReturn(fiveMib);
         when(file.getInputStream())
@@ -173,10 +191,12 @@ class ProfileImageServiceTest {
         verify(storage).store(any(InputStream.class), eq(fiveMib), eq(fiveMib), eq("png"));
     }
 
-    @Test void aceptaPortadaDeExactamente10MiB() throws Exception {
+    @Test
+    void aceptaPortadaDeExactamente10MiB() throws Exception {
         long tenMib = 10L * 1024 * 1024;
         byte[] jpeg = image("jpg");
-        org.springframework.web.multipart.MultipartFile file = mock(org.springframework.web.multipart.MultipartFile.class);
+        org.springframework.web.multipart.MultipartFile file =
+                mock(org.springframework.web.multipart.MultipartFile.class);
         when(file.isEmpty()).thenReturn(false);
         when(file.getSize()).thenReturn(tenMib);
         when(file.getInputStream())

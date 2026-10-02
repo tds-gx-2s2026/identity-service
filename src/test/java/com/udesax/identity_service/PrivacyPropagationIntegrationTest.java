@@ -1,6 +1,18 @@
 package com.udesax.identity_service;
 
-import com.udesax.identity_service.service.TokenPair;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
@@ -11,6 +23,14 @@ import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.PrivacyPropagationMarker;
 import com.udesax.identity_service.service.PrivacyReconciliationService;
+import com.udesax.identity_service.service.TokenPair;
+import com.zaxxer.hikari.HikariDataSource;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -25,31 +45,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
-
-import com.zaxxer.hikari.HikariDataSource;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-
-import javax.sql.DataSource;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Tag("integration")
 @SpringBootTest
@@ -308,7 +306,8 @@ class PrivacyPropagationIntegrationTest {
             boolean txActive = TransactionSynchronizationManager.isActualTransactionActive();
             int conns = activeConnections();
             assertThat(txActive).isFalse();
-            assertThat(TransactionSynchronizationManager.hasResource(dataSource)).isFalse();
+            assertThat(TransactionSynchronizationManager.hasResource(dataSource))
+                    .isFalse();
             assertThat(conns).isZero();
             observed.add("tx=" + txActive + ",active=" + conns);
             return ResponseEntity.ok().build();
@@ -336,7 +335,8 @@ class PrivacyPropagationIntegrationTest {
             boolean txActive = TransactionSynchronizationManager.isActualTransactionActive();
             int conns = activeConnections();
             assertThat(txActive).isFalse();
-            assertThat(TransactionSynchronizationManager.hasResource(dataSource)).isFalse();
+            assertThat(TransactionSynchronizationManager.hasResource(dataSource))
+                    .isFalse();
             assertThat(conns).isZero();
             observed.add("tx=" + txActive + ",active=" + conns);
             return ResponseEntity.ok().build();

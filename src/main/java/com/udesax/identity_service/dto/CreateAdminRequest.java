@@ -8,5 +8,4 @@ public record CreateAdminRequest(
         @NotBlank String email,
         @NotBlank String username,
         @NotBlank String displayName,
-        @NotNull Role role) {
-}
+        @NotNull Role role) {}

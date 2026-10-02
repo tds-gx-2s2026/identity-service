@@ -1,12 +1,11 @@
 package com.udesax.identity_service.dto;
 
-import com.udesax.identity_service.entity.User;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import com.udesax.identity_service.entity.User;
 import java.time.Instant;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.Test;
 
 class PublicProfileResponseTest {
 

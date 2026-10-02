@@ -1,5 +1,11 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+
+import java.lang.reflect.Method;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -8,14 +14,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
-
-import java.lang.reflect.Method;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
 
 class PrivacyReconciliationSchedulerWiringTest {
 
@@ -63,14 +61,17 @@ class PrivacyReconciliationSchedulerWiringTest {
     void sinPropiedadQuedaHabilitadoPorDefecto() {
         runner().run(ctx -> {
             assertThat(ctx).hasSingleBean(PrivacyReconciliationScheduler.class);
-            verify(ctx.getBean(PrivacyReconciliationService.class), timeout(3000).atLeastOnce()).reconcile();
+            verify(
+                            ctx.getBean(PrivacyReconciliationService.class),
+                            timeout(3000).atLeastOnce())
+                    .reconcile();
         });
     }
 
     @Test
     void deshabilitadoNoCreaElScheduler() {
-        runner().withPropertyValues(KEY + "=false").run(ctx ->
-                assertThat(ctx).doesNotHaveBean(PrivacyReconciliationScheduler.class));
+        runner().withPropertyValues(KEY + "=false")
+                .run(ctx -> assertThat(ctx).doesNotHaveBean(PrivacyReconciliationScheduler.class));
     }
 
     @Test

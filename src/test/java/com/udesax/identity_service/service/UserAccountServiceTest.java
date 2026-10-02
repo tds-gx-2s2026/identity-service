@@ -1,5 +1,9 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+
 import com.udesax.identity_service.dto.UpdateProfileRequest;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
@@ -7,6 +11,8 @@ import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.UsernameAlreadyExistsException;
 import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,37 +20,43 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.util.Optional;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.*;
-
 @ExtendWith(MockitoExtension.class)
 class UserAccountServiceTest {
     @Mock
     UserRepository userRepository;
+
     @Mock
     PasswordEncoder passwordEncoder;
+
     @Mock
     EmailVerificationTokenRepository tokenRepository;
+
     @Mock
     VerificationEmailSender verificationEmailSender;
+
     @Mock
     RefreshTokenService refreshTokenService;
+
     @Mock
     AuthSessionService authSessionService;
+
     @Mock
     ImageCleanup imageCleanup;
+
     UserService service;
     User user;
     UUID userId;
 
     @BeforeEach
     void setUp() {
-        service = new UserService(userRepository, passwordEncoder, tokenRepository,
-                verificationEmailSender, refreshTokenService, authSessionService, imageCleanup);
+        service = new UserService(
+                userRepository,
+                passwordEncoder,
+                tokenRepository,
+                verificationEmailSender,
+                refreshTokenService,
+                authSessionService,
+                imageCleanup);
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
@@ -59,8 +71,8 @@ class UserAccountServiceTest {
     void actualizaPerfilSanitizaYNoCambiaEmail() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.save(user)).thenReturn(user);
-        User updated = service.updateProfile(userId,
-                new UpdateProfileRequest("@Anita", "<b>Ana</b>", "<script>x</script>"));
+        User updated =
+                service.updateProfile(userId, new UpdateProfileRequest("@Anita", "<b>Ana</b>", "<script>x</script>"));
         assertThat(updated.getUsernameNormalized()).isEqualTo("@anita");
         assertThat(updated.getDisplayName()).isEqualTo("&lt;b&gt;Ana&lt;/b&gt;");
         assertThat(updated.getBio()).isEqualTo("&lt;script&gt;x&lt;/script&gt;");
@@ -71,8 +83,7 @@ class UserAccountServiceTest {
     void rechazaUsernameDeOtroUsuario() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.existsByUsernameNormalizedAndIdNot("@otra", userId)).thenReturn(true);
-        assertThatThrownBy(() -> service.updateProfile(userId,
-                new UpdateProfileRequest("@otra", "Ana", "bio")))
+        assertThatThrownBy(() -> service.updateProfile(userId, new UpdateProfileRequest("@otra", "Ana", "bio")))
                 .isInstanceOf(UsernameAlreadyExistsException.class);
     }
 
@@ -92,8 +103,7 @@ class UserAccountServiceTest {
     void noEliminaCuentaConPasswordIncorrecta() {
         when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("mala", "hash")).thenReturn(false);
-        assertThatThrownBy(() -> service.deleteAccount(userId, "mala"))
-                .isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> service.deleteAccount(userId, "mala")).isInstanceOf(InvalidCredentialsException.class);
         verifyNoInteractions(authSessionService, refreshTokenService);
         verify(userRepository, never()).save(user);
     }

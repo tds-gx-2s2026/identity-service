@@ -1,25 +1,24 @@
 package com.udesax.identity_service.service;
 
-import com.udesax.identity_service.entity.AuthSession;
-import com.udesax.identity_service.entity.User;
-import com.udesax.identity_service.exception.InvalidAccessTokenException;
-import com.udesax.identity_service.repository.AuthSessionRepository;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import com.udesax.identity_service.entity.AuthSession;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.InvalidAccessTokenException;
+import com.udesax.identity_service.repository.AuthSessionRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class AuthSessionServiceTest {
@@ -49,8 +48,7 @@ class AuthSessionServiceTest {
         session.revoke(Instant.now());
         when(repository.findById(session.getId())).thenReturn(Optional.of(session));
 
-        assertThatThrownBy(() -> new AuthSessionService(repository)
-                .requireActive(session.getId(), userId))
+        assertThatThrownBy(() -> new AuthSessionService(repository).requireActive(session.getId(), userId))
                 .isInstanceOf(InvalidAccessTokenException.class);
     }
 
@@ -59,8 +57,7 @@ class AuthSessionServiceTest {
         AuthSession session = session(UUID.randomUUID());
         when(repository.findById(session.getId())).thenReturn(Optional.of(session));
 
-        assertThatThrownBy(() -> new AuthSessionService(repository)
-                .requireActive(session.getId(), UUID.randomUUID()))
+        assertThatThrownBy(() -> new AuthSessionService(repository).requireActive(session.getId(), UUID.randomUUID()))
                 .isInstanceOf(InvalidAccessTokenException.class);
     }
 

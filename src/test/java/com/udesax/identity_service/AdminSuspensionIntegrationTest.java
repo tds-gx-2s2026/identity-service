@@ -1,5 +1,11 @@
 package com.udesax.identity_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
@@ -10,6 +16,7 @@ import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.ImageStorage;
 import com.udesax.identity_service.service.JwtService;
 import com.udesax.identity_service.service.SecurityNotificationSender;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -25,14 +32,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * #162: bloqueo administrativo de punta a punta sobre HTTP y Postgres real. El
@@ -52,16 +51,32 @@ class AdminSuspensionIntegrationTest {
         registry.add("internal.api-key", () -> "gateway-integration-key");
     }
 
-    @Autowired MockMvc mvc;
-    @Autowired UserRepository userRepository;
-    @Autowired AuthSessionRepository authSessionRepository;
-    @Autowired RefreshTokenRepository refreshTokenRepository;
-    @Autowired EmailVerificationTokenRepository emailVerificationTokenRepository;
-    @Autowired PasswordEncoder passwordEncoder;
-    @Autowired JwtService jwtService;
+    @Autowired
+    MockMvc mvc;
 
-    @MockitoBean SecurityNotificationSender notificationSender;
-    @MockitoBean ImageStorage imageStorage;
+    @Autowired
+    UserRepository userRepository;
+
+    @Autowired
+    AuthSessionRepository authSessionRepository;
+
+    @Autowired
+    RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    @Autowired
+    JwtService jwtService;
+
+    @MockitoBean
+    SecurityNotificationSender notificationSender;
+
+    @MockitoBean
+    ImageStorage imageStorage;
 
     private User student;
     private User moderator;
@@ -92,11 +107,11 @@ class AdminSuspensionIntegrationTest {
         // CA.2: mismo access token, sin esperar a que expire
         me(studentTokens[0]).andExpect(status().isUnauthorized());
         sessionState(studentTokens[0]).andExpect(jsonPath("$.active").value(false));
-        mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + studentTokens[1] + "\"}"))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content(credentials(student)))
+        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content(credentials(student)))
                 .andExpect(status().isForbidden());
 
         // CA.1: el motivo queda persistido junto con quien suspendio
@@ -152,23 +167,28 @@ class AdminSuspensionIntegrationTest {
     void laBusquedaExactaEncuentraPorHandleYEmail() throws Exception {
         String adminToken = login("/auth/admin/login", moderator)[0];
 
-        mvc.perform(get("/admin/users/lookup").param("q", "@ANA")
+        mvc.perform(get("/admin/users/lookup")
+                        .param("q", "@ANA")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(student.getId().toString()));
-        mvc.perform(get("/admin/users/lookup").param("q", "ana@udesa.edu.ar")
+        mvc.perform(get("/admin/users/lookup")
+                        .param("q", "ana@udesa.edu.ar")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(student.getId().toString()));
     }
 
     private String[] login(String path, User user) throws Exception {
-        String body = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(credentials(user)))
+        String body = mvc.perform(
+                        post(path).contentType(MediaType.APPLICATION_JSON).content(credentials(user)))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
         return new String[] {
-                com.jayway.jsonpath.JsonPath.read(body, "$.accessToken"),
-                com.jayway.jsonpath.JsonPath.read(body, "$.refreshToken")
+            com.jayway.jsonpath.JsonPath.read(body, "$.accessToken"),
+            com.jayway.jsonpath.JsonPath.read(body, "$.refreshToken")
         };
     }
 
@@ -180,9 +200,9 @@ class AdminSuspensionIntegrationTest {
         // El Gateway consulta este endpoint en cada request protegido.
         var identity = jwtService.parseAccessToken(accessToken);
         return mvc.perform(post("/internal/auth/session-state")
-                .header("X-Internal-Api-Key", "gateway-integration-key")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"sub\":\"" + identity.sub() + "\",\"sid\":\"" + identity.sid() + "\"}"))
+                        .header("X-Internal-Api-Key", "gateway-integration-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sub\":\"" + identity.sub() + "\",\"sid\":\"" + identity.sid() + "\"}"))
                 .andExpect(status().isOk());
     }
 

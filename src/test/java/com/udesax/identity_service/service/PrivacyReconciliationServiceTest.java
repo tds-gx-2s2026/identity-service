@@ -1,20 +1,19 @@
 package com.udesax.identity_service.service;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.repository.UserRepository;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.List;
-import java.util.UUID;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PrivacyReconciliationServiceTest {
@@ -32,8 +31,7 @@ class PrivacyReconciliationServiceTest {
     void reintentaCadaIdPendiente() {
         UUID id1 = UUID.randomUUID();
         UUID id2 = UUID.randomUUID();
-        when(userRepository.findIdsWithPendingFollowsSync(AccountStatus.ACTIVE))
-                .thenReturn(List.of(id1, id2));
+        when(userRepository.findIdsWithPendingFollowsSync(AccountStatus.ACTIVE)).thenReturn(List.of(id1, id2));
 
         reconciliationService.reconcile();
 
@@ -43,8 +41,7 @@ class PrivacyReconciliationServiceTest {
 
     @Test
     void sinPendientesNoPropaga() {
-        when(userRepository.findIdsWithPendingFollowsSync(AccountStatus.ACTIVE))
-                .thenReturn(List.of());
+        when(userRepository.findIdsWithPendingFollowsSync(AccountStatus.ACTIVE)).thenReturn(List.of());
 
         reconciliationService.reconcile();
 

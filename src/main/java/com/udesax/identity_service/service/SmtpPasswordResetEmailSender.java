@@ -23,8 +23,8 @@ public class SmtpPasswordResetEmailSender implements PasswordResetEmailSender {
         message.setFrom(from);
         message.setTo(email);
         message.setSubject("Restablecé tu contraseña de UdeSA-X");
-        message.setText("Este enlace vence en 10 minutos y solo puede usarse una vez: "
-                + resetBaseUrl + "?token=" + token);
+        message.setText(
+                "Este enlace vence en 10 minutos y solo puede usarse una vez: " + resetBaseUrl + "?token=" + token);
         mailSender.send(message);
     }
 }

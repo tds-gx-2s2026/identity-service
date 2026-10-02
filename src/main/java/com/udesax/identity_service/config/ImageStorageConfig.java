@@ -3,13 +3,12 @@ package com.udesax.identity_service.config;
 import com.udesax.identity_service.service.ImageStorage;
 import com.udesax.identity_service.service.LocalImageStorage;
 import com.udesax.identity_service.service.S3ImageStorage;
+import java.net.URI;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
-
-import java.net.URI;
 
 @Configuration
 public class ImageStorageConfig {
@@ -32,9 +31,7 @@ public class ImageStorageConfig {
         }
 
         S3Settings settings = s3Settings(bucket, prefix, region, endpoint, pathStyle);
-        var builder = S3Client.builder()
-                .region(Region.of(settings.region()))
-                .forcePathStyle(settings.pathStyle());
+        var builder = S3Client.builder().region(Region.of(settings.region())).forcePathStyle(settings.pathStyle());
         if (settings.endpoint() != null) {
             builder.endpointOverride(settings.endpoint());
         }
@@ -83,7 +80,9 @@ public class ImageStorageConfig {
             try {
                 URI uri = URI.create(cleanEndpoint);
                 String scheme = uri.getScheme();
-                if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) || uri.getHost() == null) {
+                if (scheme == null
+                        || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                        || uri.getHost() == null) {
                     throw new IllegalArgumentException("MEDIA_S3_ENDPOINT debe ser una URI http o https válida");
                 }
                 endpointUri = uri;

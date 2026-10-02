@@ -157,6 +157,22 @@
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
 
+			<plugin>
+				<groupId>com.diffplug.spotless</groupId>
+				<artifactId>spotless-maven-plugin</artifactId>
+				<version>3.10.3</version>
+				<configuration>
+					<java>
+						<palantirJavaFormat>
+							<version>2.101.0</version>
+						</palantirJavaFormat>
+						<removeUnusedImports/>
+						<trimTrailingWhitespace/>
+						<endWithNewline/>
+					</java>
+				</configuration>
+			</plugin>
+
 			<!-- Surefire corre la suite UNITARIA en la fase `test`.
 			     Excluye todo lo marcado con @Tag("integration"): son tests que no
 			     necesitan Postgres, Docker ni servicios externos. -->

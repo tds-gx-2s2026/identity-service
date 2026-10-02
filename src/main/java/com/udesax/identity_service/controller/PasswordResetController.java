@@ -4,11 +4,10 @@ import com.udesax.identity_service.dto.ForgotPasswordRequest;
 import com.udesax.identity_service.dto.ResetPasswordRequest;
 import com.udesax.identity_service.service.PasswordResetService;
 import jakarta.validation.Valid;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
 
 @RestController
 @RequestMapping("/auth")

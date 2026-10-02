@@ -1,8 +1,13 @@
 package com.udesax.identity_service.config;
 
-import com.udesax.identity_service.entity.Role;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.AuthSession;
+import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AccessTokenValidationService;
@@ -10,6 +15,10 @@ import com.udesax.identity_service.service.AuthSessionService;
 import com.udesax.identity_service.service.JwtService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -19,30 +28,19 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.test.web.servlet.MockMvc;
-
-import java.nio.charset.StandardCharsets;
-import java.util.Date;
-import java.util.Optional;
-import java.util.UUID;
-
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(PrivateTestController.class)
 @Import({
-        SecurityConfig.class,
-        AccessTokenValidationService.class,
-        JwtBearerAuthenticationHttpTest.JwtTestConfiguration.class
+    SecurityConfig.class,
+    AccessTokenValidationService.class,
+    JwtBearerAuthenticationHttpTest.JwtTestConfiguration.class
 })
 class JwtBearerAuthenticationHttpTest {
 
-    private static final String SECRET =
-            "test-secret-that-is-definitely-at-least-32-bytes-long-000000";
+    private static final String SECRET = "test-secret-that-is-definitely-at-least-32-bytes-long-000000";
 
     @Autowired
     private MockMvc mockMvc;
@@ -65,24 +63,21 @@ class JwtBearerAuthenticationHttpTest {
         when(authSessionService.requireActive(sessionId, userId)).thenReturn(session(userId, sessionId));
 
         mockMvc.perform(get("/private")
-                        .header(HttpHeaders.AUTHORIZATION,
-                                "Bearer " + jwtService.generateAccessToken(user, sessionId)))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.generateAccessToken(user, sessionId)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(userId.toString()));
     }
 
     @Test
     void endpointPrivadoSinTokenDevuelveUnauthorized() throws Exception {
-        mockMvc.perform(get("/private"))
-                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/private")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void tokenConFirmaInvalidaDevuelveUnauthorized() throws Exception {
         String token = validToken(UUID.randomUUID());
 
-        mockMvc.perform(get("/private")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token + "invalid"))
+        mockMvc.perform(get("/private").header(HttpHeaders.AUTHORIZATION, "Bearer " + token + "invalid"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -98,8 +93,7 @@ class JwtBearerAuthenticationHttpTest {
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
                 .compact();
 
-        mockMvc.perform(get("/private")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mockMvc.perform(get("/private").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -114,8 +108,7 @@ class JwtBearerAuthenticationHttpTest {
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
                 .compact();
 
-        mockMvc.perform(get("/private")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mockMvc.perform(get("/private").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -150,8 +143,7 @@ class JwtBearerAuthenticationHttpTest {
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
                 .compact();
 
-        mockMvc.perform(get("/private")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mockMvc.perform(get("/private").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized());
     }
 
