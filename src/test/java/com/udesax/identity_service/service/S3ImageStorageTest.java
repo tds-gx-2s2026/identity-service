@@ -100,6 +100,7 @@ class S3ImageStorageTest {
         byte[] bytes = new byte[10];
         assertThatThrownBy(() -> storage.store(new ByteArrayInputStream(bytes), bytes.length, 100, "jpg"))
                 .isInstanceOf(ImageKeyCollisionException.class);
+        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
@@ -118,6 +119,7 @@ class S3ImageStorageTest {
         byte[] bytes = new byte[10];
         assertThatThrownBy(() -> storage.store(new ByteArrayInputStream(bytes), bytes.length, 100, "png"))
                 .isInstanceOf(ImageKeyCollisionException.class);
+        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
@@ -156,6 +158,39 @@ class S3ImageStorageTest {
         assertThatThrownBy(() -> storage.store(new ByteArrayInputStream(bytes), bytes.length, 100, "png"))
                 .isInstanceOf(ImageStorageUnavailableException.class)
                 .hasMessage("Almacenamiento de imágenes no disponible");
+    }
+
+    @ParameterizedTest
+    @MethodSource("erroresDelCliente")
+    void storeBorraLaKeyIntentadaSiFallaLaSubida(SdkException exception) {
+        when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenThrow(exception);
+
+        byte[] bytes = new byte[10];
+        assertThatThrownBy(() -> storage.store(new ByteArrayInputStream(bytes), bytes.length, 100, "png"))
+                .isInstanceOf(ImageStorageUnavailableException.class);
+
+        ArgumentCaptor<PutObjectRequest> put = ArgumentCaptor.forClass(PutObjectRequest.class);
+        verify(s3Client).putObject(put.capture(), any(RequestBody.class));
+        ArgumentCaptor<DeleteObjectRequest> delete = ArgumentCaptor.forClass(DeleteObjectRequest.class);
+        verify(s3Client).deleteObject(delete.capture());
+        assertThat(delete.getValue().bucket()).isEqualTo(bucket);
+        assertThat(delete.getValue().key()).isEqualTo(put.getValue().key());
+        assertThat(delete.getValue().key()).startsWith(prefix);
+    }
+
+    @Test
+    void siTambienFallaElBorradoSePropagaLaFallaDeLaSubida() {
+        ApiCallTimeoutException timeout = ApiCallTimeoutException.create(1000L);
+        when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenThrow(timeout);
+        when(s3Client.deleteObject(any(DeleteObjectRequest.class)))
+                .thenThrow(SdkClientException.create("red"));
+
+        byte[] bytes = new byte[10];
+        assertThatThrownBy(() -> storage.store(new ByteArrayInputStream(bytes), bytes.length, 100, "png"))
+                .isInstanceOf(ImageStorageUnavailableException.class)
+                .hasCause(timeout);
     }
 
     private static Stream<SdkException> erroresDelCliente() {

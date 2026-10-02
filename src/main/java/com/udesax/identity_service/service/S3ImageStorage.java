@@ -4,6 +4,8 @@ import com.udesax.identity_service.exception.ImageKeyCollisionException;
 import com.udesax.identity_service.exception.ImageNotFoundException;
 import com.udesax.identity_service.exception.ImageStorageUnavailableException;
 import com.udesax.identity_service.exception.InvalidImageException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import software.amazon.awssdk.core.ResponseInputStream;
@@ -21,6 +23,8 @@ import java.io.IOException;
 import java.io.InputStream;
 
 public class S3ImageStorage implements ImageStorage, AutoCloseable {
+    private static final Logger log = LoggerFactory.getLogger(S3ImageStorage.class);
+
     private final S3Client client;
     private final String bucket;
     private final String prefix;
@@ -53,14 +57,30 @@ public class S3ImageStorage implements ImageStorage, AutoCloseable {
             client.putObject(request, RequestBody.fromInputStream(stream, contentLength));
         } catch (S3Exception exception) {
             if (isCollision(exception)) {
+                // El objeto que ya existe no es de esta subida: no se toca (D6).
                 throw new ImageKeyCollisionException("Colisión de clave de imagen en S3", exception);
             }
+            deleteAfterFailedUpload(s3Key);
             throw new ImageStorageUnavailableException("Almacenamiento de imágenes no disponible", exception);
         } catch (SdkException exception) {
+            deleteAfterFailedUpload(s3Key);
             throw new ImageStorageUnavailableException("Almacenamiento de imágenes no disponible", exception);
         }
 
         return key;
+    }
+
+    /**
+     * Un timeout o un error de red pueden llegar después de que S3 guardó el objeto. Como la key
+     * nunca se devuelve, nadie más podría borrarlo: se intenta acá. Si el borrado también falla,
+     * se registra y se propaga la falla original de la subida.
+     */
+    private void deleteAfterFailedUpload(String s3Key) {
+        try {
+            client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(s3Key).build());
+        } catch (SdkException exception) {
+            log.warn("Falla al eliminar imagen {} tras una subida fallida: {}", s3Key, exception.getMessage(), exception);
+        }
     }
 
     @Override
