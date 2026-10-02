@@ -69,8 +69,26 @@ class AuthControllerHttpTest {
         mockMvc.perform(get("/auth/verify-email").param("token", "token-vigente"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Email verificado correctamente")));
 
         verify(userService).verifyEmail("token-vigente");
+    }
+
+    @Test
+    void getVerifyEmailConTokenInvalidoDevuelveBadRequestYHtmlLegible() throws Exception {
+        org.mockito.Mockito.doThrow(new com.udesax.identity_service.exception.EmailVerificationTokenNotFoundException())
+                .when(userService)
+                .verifyEmail("token-invalido");
+
+        mockMvc.perform(get("/auth/verify-email").param("token", "token-invalido"))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content()
+                        .string(org.hamcrest.Matchers.containsString("El enlace no es válido o ya fue utilizado")));
+
+        verify(userService).verifyEmail("token-invalido");
     }
 }

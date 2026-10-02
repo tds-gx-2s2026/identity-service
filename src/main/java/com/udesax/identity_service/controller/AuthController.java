@@ -7,6 +7,8 @@ import com.udesax.identity_service.dto.RefreshRequest;
 import com.udesax.identity_service.dto.RegisterRequest;
 import com.udesax.identity_service.dto.ResendVerificationRequest;
 import com.udesax.identity_service.dto.TokenResponse;
+import com.udesax.identity_service.exception.EmailVerificationTokenExpiredException;
+import com.udesax.identity_service.exception.EmailVerificationTokenNotFoundException;
 import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.AuthenticatedSession;
 import com.udesax.identity_service.service.BearerTokenExtractor;
@@ -16,10 +18,13 @@ import jakarta.validation.Valid;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -91,12 +96,28 @@ public class AuthController {
     }
 
     @GetMapping(value = "/verify-email", produces = "text/html;charset=UTF-8")
-    public ResponseEntity<String> verifyEmailFromBrowser(@RequestParam String token) {
-        userService.verifyEmail(token);
-        return ResponseEntity.ok()
+    public ResponseEntity<String> verifyEmailFromBrowser(@RequestParam(name = "token", required = false) String token) {
+        if (token == null || token.isBlank()) {
+            return htmlResponse(HttpStatus.BAD_REQUEST, VerificationEmailErrorHtml.MISSING_TOKEN_HTML);
+        }
+        try {
+            userService.verifyEmail(token);
+            return htmlResponse(HttpStatus.OK, EMAIL_VERIFIED_HTML);
+        } catch (EmailVerificationTokenNotFoundException e) {
+            return htmlResponse(HttpStatus.BAD_REQUEST, VerificationEmailErrorHtml.INVALID_OR_USED_TOKEN_HTML);
+        } catch (EmailVerificationTokenExpiredException e) {
+            return htmlResponse(HttpStatus.BAD_REQUEST, VerificationEmailErrorHtml.EXPIRED_TOKEN_HTML);
+        } catch (DataAccessException | TransactionException e) {
+            return htmlResponse(HttpStatus.SERVICE_UNAVAILABLE, VerificationEmailErrorHtml.SERVICE_UNAVAILABLE_HTML);
+        }
+    }
+
+    private ResponseEntity<String> htmlResponse(HttpStatus status, String htmlBody) {
+        return ResponseEntity.status(status)
+                .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
                 .cacheControl(CacheControl.noStore())
                 .header("Referrer-Policy", "no-referrer")
-                .body(EMAIL_VERIFIED_HTML);
+                .body(htmlBody);
     }
 
     @PostMapping("/resend-verification")
