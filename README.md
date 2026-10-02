@@ -485,7 +485,19 @@ usuario exclusivamente del JWT:
 - `PUT/DELETE /users/me/avatar`: sube o elimina el avatar (JPG/PNG, máximo 5 MB).
 - `PUT/DELETE /users/me/header`: sube o elimina la portada (JPG/PNG, máximo 10 MB).
 
-`POST /auth/login` recibe `{ identifier, password }` donde `identifier` puede ser el email o el username (con o sin `@`, sin distinguir mayúsculas). Cuando rechaza una cuenta pendiente de verificación responde `403`
+La edición de perfil conserva acentos, ñ y otros caracteres Unicode mediante escape
+HTML con UTF-8. Los caracteres de marcado (`&`, `<`, `>`, comillas) mantienen el escape
+existente; los clientes muestran los campos como texto, sin interpretar HTML.
+Flyway V11 repara automáticamente las entidades con nombre de caracteres no ASCII
+guardadas por la edición anterior en `display_name` y `bio`, sin desescapar marcado,
+referencias desconocidas, numéricas o entidades anidadas. Los handles son ASCII y no
+requieren reparación. No hay metadatos que distingan una entidad literal escrita por
+el usuario de una producida por el bug: V11 aplica la reparación a las referencias
+conocidas no ASCII de ambos campos. Se ejecuta una vez al arrancar con la nueva versión.
+
+`POST /auth/login` recibe `{ identifier, password }` donde `identifier` puede ser el email
+o el username (con o sin `@`, sin distinguir mayúsculas). Cuando rechaza una cuenta
+pendiente de verificación responde `403`
 con `code: "EMAIL_NOT_VERIFIED"`. Los clientes deben decidir el flujo de reenvío por
 ese código estable y usar `error` únicamente como texto para mostrar.
 

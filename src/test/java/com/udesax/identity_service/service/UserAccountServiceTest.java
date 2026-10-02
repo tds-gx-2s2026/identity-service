@@ -80,6 +80,45 @@ class UserAccountServiceTest {
     }
 
     @Test
+    void editarPerfilPreservaAcentosEnieYCaracteresUnicode() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        User updated = service.updateProfile(
+                userId, new UpdateProfileRequest("@Anita", "  Ana López Muñoz  ", "Economía · 日本語 😀"));
+
+        assertThat(updated.getDisplayName()).isEqualTo("Ana López Muñoz");
+        assertThat(updated.getBio()).isEqualTo("Economía · 日本語 😀");
+    }
+
+    @Test
+    void reEditarEntidadesLegacyPreservaUnicodeSinDesescaparHtml() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        User updated = service.updateProfile(
+                userId,
+                new UpdateProfileRequest(
+                        "@Anita", "Ana L&oacute;pez", "&lt;b&gt;Econom&iacute;a&lt;/b&gt; &amp; café"));
+
+        assertThat(updated.getDisplayName()).isEqualTo("Ana López");
+        assertThat(updated.getBio()).isEqualTo("&lt;b&gt;Economía&lt;/b&gt; &amp; café");
+        service.updateProfile(userId, new UpdateProfileRequest("@Anita", updated.getDisplayName(), updated.getBio()));
+        assertThat(updated.getBio()).isEqualTo("&lt;b&gt;Economía&lt;/b&gt; &amp; café");
+    }
+
+    @Test
+    void camposOpcionalesNulosSiguenSiendoNulos() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        User updated = service.updateProfile(userId, new UpdateProfileRequest("@Anita", null, null));
+
+        assertThat(updated.getDisplayName()).isNull();
+        assertThat(updated.getBio()).isNull();
+    }
+
+    @Test
     void rechazaUsernameDeOtroUsuario() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.existsByUsernameNormalizedAndIdNot("@otra", userId)).thenReturn(true);

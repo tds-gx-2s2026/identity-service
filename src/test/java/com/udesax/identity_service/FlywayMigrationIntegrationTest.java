@@ -64,6 +64,64 @@ class FlywayMigrationIntegrationTest {
     }
 
     @Test
+    void v11ReparaUnicodeLegacySinDesescaparHtmlNiTocarTextoSano() {
+        UUID legacyId = UUID.randomUUID();
+        UUID plainId = UUID.randomUUID();
+        UUID nullId = UUID.randomUUID();
+        try (ConfigurableApplicationContext versionTen = new SpringApplicationBuilder(IdentityServiceApplication.class)
+                .web(WebApplicationType.NONE)
+                .run(
+                        "--spring.datasource.url=" + jdbcUrl(),
+                        "--spring.datasource.username=" + dbUsername(),
+                        "--spring.datasource.password=" + dbPassword(),
+                        "--spring.jpa.hibernate.ddl-auto=none",
+                        "--spring.flyway.target=10",
+                        "--app.deletion.reconcile-enabled=false",
+                        "--app.privacy.reconcile-enabled=false")) {
+            JdbcTemplate jdbc = versionTen.getBean(JdbcTemplate.class);
+            String insert =
+                    "INSERT INTO users (id, email, password_hash, username, username_normalized, display_name, bio) "
+                            + "VALUES (?, ?, 'hash', ?, ?, ?, ?)";
+            jdbc.update(
+                    insert,
+                    legacyId,
+                    "legacy@udesa.edu.ar",
+                    "@legacy",
+                    "@legacy",
+                    "Ana L&oacute;pez Mu&ntilde;oz",
+                    "&lt;b&gt;Econom&iacute;a&lt;/b&gt; &middot; &amp; &quot;hola&quot; &#39;");
+            jdbc.update(
+                    insert,
+                    plainId,
+                    "plain@udesa.edu.ar",
+                    "@plain",
+                    "@plain",
+                    "Lucía Pérez 日本語 😀",
+                    "Texto <literal> &amp;eacute; &unknown; &#233;");
+            jdbc.update(insert, nullId, "null@udesa.edu.ar", "@null", "@null", null, null);
+        }
+
+        // Dos arranques verifican tanto la reparación como que Flyway no la reaplica.
+        for (int start = 0; start < 2; start++) {
+            try (ConfigurableApplicationContext upgraded = startApplication()) {
+                JdbcTemplate jdbc = upgraded.getBean(JdbcTemplate.class);
+                assertThat(jdbc.queryForObject("SELECT display_name FROM users WHERE id = ?", String.class, legacyId))
+                        .isEqualTo("Ana López Muñoz");
+                assertThat(jdbc.queryForObject("SELECT bio FROM users WHERE id = ?", String.class, legacyId))
+                        .isEqualTo("&lt;b&gt;Economía&lt;/b&gt; · &amp; &quot;hola&quot; &#39;");
+                assertThat(jdbc.queryForObject("SELECT display_name FROM users WHERE id = ?", String.class, plainId))
+                        .isEqualTo("Lucía Pérez 日本語 😀");
+                assertThat(jdbc.queryForObject("SELECT bio FROM users WHERE id = ?", String.class, plainId))
+                        .isEqualTo("Texto <literal> &amp;eacute; &unknown; &#233;");
+                assertThat(jdbc.queryForObject("SELECT display_name FROM users WHERE id = ?", String.class, nullId))
+                        .isNull();
+                assertThat(jdbc.queryForObject("SELECT bio FROM users WHERE id = ?", String.class, nullId))
+                        .isNull();
+            }
+        }
+    }
+
+    @Test
     void v7BackfillsDeletedAtForPreexistingDeletedUsers() {
         UUID deletedUserId = UUID.randomUUID();
         try (ConfigurableApplicationContext preV7 = startApplicationAtVersionSix()) {
@@ -191,7 +249,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(10);
+        assertThat(appliedMigrations).isEqualTo(11);
         assertThat(usersTable).isEqualTo(1);
 
         Integer suspensionColumns = jdbc.queryForObject(
