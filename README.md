@@ -485,7 +485,7 @@ usuario exclusivamente del JWT:
 - `PUT/DELETE /users/me/avatar`: sube o elimina el avatar (JPG/PNG, máximo 5 MB).
 - `PUT/DELETE /users/me/header`: sube o elimina la portada (JPG/PNG, máximo 10 MB).
 
-Cuando `POST /auth/login` rechaza una cuenta pendiente de verificación responde `403`
+`POST /auth/login` recibe `{ identifier, password }` donde `identifier` puede ser el email o el username (con o sin `@`, sin distinguir mayúsculas). Cuando rechaza una cuenta pendiente de verificación responde `403`
 con `code: "EMAIL_NOT_VERIFIED"`. Los clientes deben decidir el flujo de reenvío por
 ese código estable y usar `error` únicamente como texto para mostrar.
 
@@ -564,7 +564,7 @@ email, credenciales ni estado administrativo. Una cuenta inexistente, suspendida
 o eliminada responde `404`. Mobile no consume esta ruta directamente;
 `post-service` la usa al construir `GET /profiles/{id}`.
 
-El flujo `POST /auth/forgot-password` acepta `identifier` (email o username) y mantiene
+El flujo `POST /auth/forgot-password` acepta `identifier` (email o username con o sin `@`, sin distinguir mayúsculas) y mantiene
 compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
 se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
 producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,

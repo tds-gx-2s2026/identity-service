@@ -28,9 +28,9 @@ public class PasswordResetService {
     private final PasswordResetEmailSender passwordResetEmailSender;
 
     public void requestPasswordReset(String identifier) {
-        String normalized = identifier.toLowerCase();
-        Optional<User> maybeUser =
-                userRepository.findByEmail(normalized).or(() -> userRepository.findByUsernameNormalized(normalized));
+        Optional<User> maybeUser = userRepository
+                .findByEmail(UserIdentifier.normalizeEmail(identifier))
+                .or(() -> userRepository.findByUsernameNormalized(UserIdentifier.normalizeUsername(identifier)));
 
         if (maybeUser.isEmpty()) {
             return;
