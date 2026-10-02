@@ -24,8 +24,8 @@ public class SmtpVerificationEmailSender implements VerificationEmailSender {
         message.setFrom(from);
         message.setTo(email);
         message.setSubject("Verificá tu cuenta de UdeSA-X");
-        message.setText("Abrí este enlace para verificar tu cuenta: "
-                + verificationBaseUrl + "/auth/verify-email?token=" + token);
+        message.setText("Abrí este enlace para verificar tu cuenta: " + verificationBaseUrl
+                + "/auth/verify-email?token=" + token);
         mailSender.send(message);
     }
 }

@@ -1,28 +1,27 @@
 package com.udesax.identity_service.service;
 
-import com.udesax.identity_service.entity.RefreshToken;
-import com.udesax.identity_service.entity.User;
-import com.udesax.identity_service.exception.InvalidRefreshTokenException;
-import com.udesax.identity_service.repository.RefreshTokenRepository;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import com.udesax.identity_service.entity.RefreshToken;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.InvalidRefreshTokenException;
+import com.udesax.identity_service.repository.RefreshTokenRepository;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class RefreshTokenServiceTest {
@@ -68,8 +67,7 @@ class RefreshTokenServiceTest {
         RefreshTokenContext context = new RefreshTokenContext(userId, sessionId);
         when(repository.findUsableContextByTokenHash(anyString())).thenReturn(Optional.of(context));
 
-        assertThat(service.inspect("cualquier-cosa"))
-                .isEqualTo(new RefreshTokenContext(userId, sessionId));
+        assertThat(service.inspect("cualquier-cosa")).isEqualTo(new RefreshTokenContext(userId, sessionId));
     }
 
     @Test
@@ -77,8 +75,7 @@ class RefreshTokenServiceTest {
         RefreshTokenService service = new RefreshTokenService(repository, SEVEN_DAYS_MS);
         when(repository.findUsableContextByTokenHash(anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.inspect("x"))
-                .isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> service.inspect("x")).isInstanceOf(InvalidRefreshTokenException.class);
     }
 
     @Test
@@ -86,8 +83,7 @@ class RefreshTokenServiceTest {
         RefreshTokenService service = new RefreshTokenService(repository, SEVEN_DAYS_MS);
         when(repository.findUsableContextByTokenHash(anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.inspect("x"))
-                .isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> service.inspect("x")).isInstanceOf(InvalidRefreshTokenException.class);
     }
 
     @Test
@@ -95,8 +91,7 @@ class RefreshTokenServiceTest {
         RefreshTokenService service = new RefreshTokenService(repository, SEVEN_DAYS_MS);
         when(repository.findUsableContextByTokenHash(anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.inspect("x"))
-                .isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> service.inspect("x")).isInstanceOf(InvalidRefreshTokenException.class);
     }
 
     @Test
@@ -109,8 +104,7 @@ class RefreshTokenServiceTest {
         when(repository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.of(row));
 
         assertThat(service.consume("x").sessionId()).isEqualTo(row.getSessionId());
-        assertThatThrownBy(() -> service.consume("x"))
-                .isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> service.consume("x")).isInstanceOf(InvalidRefreshTokenException.class);
     }
 
     @Test

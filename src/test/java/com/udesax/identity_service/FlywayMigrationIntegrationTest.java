@@ -1,17 +1,16 @@
 package com.udesax.identity_service;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Tag;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.DriverManager;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-
-import java.sql.DriverManager;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("integration")
 class FlywayMigrationIntegrationTest {
@@ -44,8 +43,7 @@ class FlywayMigrationIntegrationTest {
 
     @BeforeEach
     void resetSchema() throws Exception {
-        try (var connection = DriverManager.getConnection(
-                jdbcUrl(), dbUsername(), dbPassword());
+        try (var connection = DriverManager.getConnection(jdbcUrl(), dbUsername(), dbPassword());
                 var statement = connection.createStatement()) {
             statement.execute("DROP SCHEMA public CASCADE");
             statement.execute("CREATE SCHEMA public");
@@ -71,13 +69,20 @@ class FlywayMigrationIntegrationTest {
         try (ConfigurableApplicationContext preV7 = startApplicationAtVersionSix()) {
             JdbcTemplate jdbc = preV7.getBean(JdbcTemplate.class);
             // Insert a user with status DELETED (pre-V7)
-            jdbc.update("INSERT INTO users (id, email, password_hash, username, username_normalized, status) "
+            jdbc.update(
+                    "INSERT INTO users (id, email, password_hash, username, username_normalized, status) "
                             + "VALUES (?, ?, ?, ?, ?, ?)",
-                    deletedUserId, "deleted@udesa.edu.ar", "hash", "@deleted", "@deleted", "DELETED");
+                    deletedUserId,
+                    "deleted@udesa.edu.ar",
+                    "hash",
+                    "@deleted",
+                    "@deleted",
+                    "DELETED");
             assertThat(jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM users WHERE id = ? AND status = 'DELETED'",
-                    new Object[]{deletedUserId},
-                    Integer.class)).isEqualTo(1);
+                            "SELECT COUNT(*) FROM users WHERE id = ? AND status = 'DELETED'",
+                            new Object[] {deletedUserId},
+                            Integer.class))
+                    .isEqualTo(1);
         }
 
         // Upgrade to current version
@@ -86,17 +91,17 @@ class FlywayMigrationIntegrationTest {
             // Verify the deleted_at column exists and was backfilled
             Integer backfilledCount = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM users WHERE id = ? AND status = 'DELETED' AND deleted_at IS NOT NULL",
-                    new Object[]{deletedUserId},
+                    new Object[] {deletedUserId},
                     Integer.class);
             assertThat(backfilledCount).isEqualTo(1);
             // Verify propagation columns are still NULL (not backfilled)
             Integer socialNull = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM users WHERE id = ? AND social_propagated_at IS NULL",
-                    new Object[]{deletedUserId},
+                    new Object[] {deletedUserId},
                     Integer.class);
             Integer postNull = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM users WHERE id = ? AND post_propagated_at IS NULL",
-                    new Object[]{deletedUserId},
+                    new Object[] {deletedUserId},
                     Integer.class);
             assertThat(socialNull).isEqualTo(1);
             assertThat(postNull).isEqualTo(1);
@@ -108,13 +113,21 @@ class FlywayMigrationIntegrationTest {
         UUID userId = UUID.randomUUID();
         try (ConfigurableApplicationContext versionThree = startApplicationAtVersionThree()) {
             JdbcTemplate jdbc = versionThree.getBean(JdbcTemplate.class);
-            jdbc.update("INSERT INTO users (id, email, password_hash, username, username_normalized) "
+            jdbc.update(
+                    "INSERT INTO users (id, email, password_hash, username, username_normalized) "
                             + "VALUES (?, ?, ?, ?, ?)",
-                    userId, "legacy@udesa.edu.ar", "hash", "@legacy", "@legacy");
-            jdbc.update("INSERT INTO refresh_tokens "
+                    userId,
+                    "legacy@udesa.edu.ar",
+                    "hash",
+                    "@legacy",
+                    "@legacy");
+            jdbc.update(
+                    "INSERT INTO refresh_tokens "
                             + "(id, user_id, token_hash, expires_at) "
                             + "VALUES (?, ?, ?, CURRENT_TIMESTAMP + INTERVAL '1 day')",
-                    UUID.randomUUID(), userId, "legacy-refresh-hash");
+                    UUID.randomUUID(),
+                    userId,
+                    "legacy-refresh-hash");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refresh_tokens", Integer.class))
                     .isEqualTo(1);
         }
@@ -171,9 +184,8 @@ class FlywayMigrationIntegrationTest {
     private void assertMigrationState(ConfigurableApplicationContext context) {
         JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
 
-        Integer appliedMigrations = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM flyway_schema_history WHERE success",
-                Integer.class);
+        Integer appliedMigrations =
+                jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success", Integer.class);
         Integer usersTable = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.tables "
                         + "WHERE table_schema = 'public' AND table_name = 'users'",

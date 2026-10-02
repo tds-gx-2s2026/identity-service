@@ -1,8 +1,8 @@
 package com.udesax.identity_service.service;
 
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import java.util.UUID;
 
 /**
  * Orchestrates account deletion with post-commit fan-out.

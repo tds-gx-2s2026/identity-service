@@ -1,5 +1,13 @@
 package com.udesax.identity_service.controller;
 
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.service.UserService;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -10,21 +18,16 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import static org.mockito.Mockito.verify;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 @Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
 class AuthControllerHttpTest {
 
-    @Autowired private MockMvc mockMvc;
-    @MockitoBean private UserService userService;
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private UserService userService;
 
     @Test
     void postRegisterEsPublicoYDevuelveCreated() throws Exception {
@@ -42,8 +45,7 @@ class AuthControllerHttpTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").exists());
 
-        verify(userService).register(
-                "ana@udesa.edu.ar", "Password123", "@ana", "Ana", true);
+        verify(userService).register("ana@udesa.edu.ar", "Password123", "@ana", "Ana", true);
     }
 
     @Test
@@ -67,8 +69,7 @@ class AuthControllerHttpTest {
         mockMvc.perform(get("/auth/verify-email").param("token", "token-vigente"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(
-                        "Email verificado correctamente")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Email verificado correctamente")));
 
         verify(userService).verifyEmail("token-vigente");
     }

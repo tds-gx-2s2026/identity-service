@@ -11,16 +11,15 @@ import com.udesax.identity_service.exception.InvalidEmailFormatException;
 import com.udesax.identity_service.exception.InvalidRegistrationFieldException;
 import com.udesax.identity_service.exception.InvalidUsernameFormatException;
 import com.udesax.identity_service.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Alta de administradores con contraseña temporal (#50, spec
@@ -48,7 +47,8 @@ public class AdminAccountService {
         if (email == null || !UserService.EMAIL_PATTERN.matcher(email.trim()).matches()) {
             throw new InvalidEmailFormatException(email);
         }
-        if (username == null || !UserService.USERNAME_PATTERN.matcher(username.trim()).matches()) {
+        if (username == null
+                || !UserService.USERNAME_PATTERN.matcher(username.trim()).matches()) {
             throw new InvalidUsernameFormatException(username);
         }
         if (displayName == null || displayName.isBlank()) {
@@ -90,13 +90,13 @@ public class AdminAccountService {
     @Transactional
     public TemporaryCredential regenerate(UUID actorId, UUID adminId) {
         requireSuperAdmin(actorId);
-        User admin = userRepository.findByIdForUpdate(adminId)
+        User admin = userRepository
+                .findByIdForUpdate(adminId)
                 .filter(user -> ADMIN_ROLES.contains(user.getRole()))
                 .filter(user -> user.getStatus() != AccountStatus.DELETED)
                 .orElseThrow(AdminTargetNotFoundException::new);
         if (!admin.isMustChangePassword()) {
-            throw new AdminAccountConflictException(
-                    "El administrador ya cambió su contraseña temporal");
+            throw new AdminAccountConflictException("El administrador ya cambió su contraseña temporal");
         }
         // Un bloqueo por intentos con la temporal anterior no debe trabar la nueva.
         admin.setAdminFailedLoginAttempts(0);
@@ -114,10 +114,11 @@ public class AdminAccountService {
     }
 
     private void requireSuperAdmin(UUID actorId) {
-        userRepository.findById(actorId)
+        userRepository
+                .findById(actorId)
                 .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
                 .filter(user -> user.getRole() == Role.SUPERADMIN)
-                .orElseThrow(() -> new AdminActionForbiddenException(
-                        "Solo un SuperAdmin puede gestionar administradores"));
+                .orElseThrow(
+                        () -> new AdminActionForbiddenException("Solo un SuperAdmin puede gestionar administradores"));
     }
 }

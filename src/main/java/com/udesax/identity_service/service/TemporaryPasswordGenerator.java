@@ -1,11 +1,10 @@
 package com.udesax.identity_service.service;
 
-import org.springframework.stereotype.Component;
-
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.springframework.stereotype.Component;
 
 /**
  * Contraseñas temporales para el alta de administradores (#50). El SuperAdmin

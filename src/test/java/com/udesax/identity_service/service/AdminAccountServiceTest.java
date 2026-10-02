@@ -1,5 +1,15 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
@@ -12,6 +22,11 @@ import com.udesax.identity_service.exception.InvalidEmailFormatException;
 import com.udesax.identity_service.exception.InvalidRegistrationFieldException;
 import com.udesax.identity_service.exception.InvalidUsernameFormatException;
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,29 +34,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.within;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 @ExtendWith(MockitoExtension.class)
 class AdminAccountServiceTest {
 
     @Mock
     UserRepository userRepository;
+
     @Mock
     PasswordEncoder passwordEncoder;
+
     @Mock
     TemporaryPasswordGenerator temporaryPasswordGenerator;
 
@@ -56,7 +57,10 @@ class AdminAccountServiceTest {
     }
 
     private AdminAccountService service(String allowedDomains) {
-        return new AdminAccountService(userRepository, passwordEncoder, temporaryPasswordGenerator,
+        return new AdminAccountService(
+                userRepository,
+                passwordEncoder,
+                temporaryPasswordGenerator,
                 new AdminEmailDomainPolicy(allowedDomains));
     }
 
@@ -66,8 +70,8 @@ class AdminAccountServiceTest {
     void superadminCreaModeradorConContrasenaTemporalQueVenceEn24Horas() {
         User actor = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
 
-        TemporaryCredential created = service.create(actor.getId(),
-                "Nuevo.Mod@UdeSA.edu.ar", "@nuevo_mod", "Nuevo Mod", Role.MODERATOR);
+        TemporaryCredential created =
+                service.create(actor.getId(), "Nuevo.Mod@UdeSA.edu.ar", "@nuevo_mod", "Nuevo Mod", Role.MODERATOR);
 
         User admin = created.admin();
         assertThat(admin.getEmail()).isEqualTo("nuevo.mod@udesa.edu.ar");
@@ -88,8 +92,8 @@ class AdminAccountServiceTest {
     void superadminPuedeCrearOtroSuperadmin() {
         User actor = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
 
-        TemporaryCredential created = service.create(actor.getId(),
-                "jefa@udesa.edu.ar", "@jefa", "Jefa", Role.SUPERADMIN);
+        TemporaryCredential created =
+                service.create(actor.getId(), "jefa@udesa.edu.ar", "@jefa", "Jefa", Role.SUPERADMIN);
 
         assertThat(created.admin().getRole()).isEqualTo(Role.SUPERADMIN);
     }
@@ -98,8 +102,7 @@ class AdminAccountServiceTest {
     void moderadorNoPuedeCrearAdministradores() {
         User actor = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
 
-        assertThatThrownBy(() -> service.create(actor.getId(),
-                "x@udesa.edu.ar", "@xxx", "X", Role.MODERATOR))
+        assertThatThrownBy(() -> service.create(actor.getId(), "x@udesa.edu.ar", "@xxx", "X", Role.MODERATOR))
                 .isInstanceOf(AdminActionForbiddenException.class);
         verify(userRepository, never()).save(any());
     }
@@ -108,8 +111,7 @@ class AdminAccountServiceTest {
     void superadminSuspendidoNoPuedeCrearAdministradores() {
         User actor = persisted(user(Role.SUPERADMIN, AccountStatus.SUSPENDED));
 
-        assertThatThrownBy(() -> service.create(actor.getId(),
-                "x@udesa.edu.ar", "@xxx", "X", Role.MODERATOR))
+        assertThatThrownBy(() -> service.create(actor.getId(), "x@udesa.edu.ar", "@xxx", "X", Role.MODERATOR))
                 .isInstanceOf(AdminActionForbiddenException.class);
     }
 
@@ -117,8 +119,7 @@ class AdminAccountServiceTest {
     void noSeCreanCuentasConRolUser() {
         User actor = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
 
-        assertThatThrownBy(() -> service.create(actor.getId(),
-                "x@udesa.edu.ar", "@xxx", "X", Role.USER))
+        assertThatThrownBy(() -> service.create(actor.getId(), "x@udesa.edu.ar", "@xxx", "X", Role.USER))
                 .isInstanceOf(InvalidAdminRoleException.class);
     }
 
@@ -127,8 +128,7 @@ class AdminAccountServiceTest {
         User actor = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
         when(userRepository.existsByEmail("ana@udesa.edu.ar")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.create(actor.getId(),
-                "ana@udesa.edu.ar", "@ana_mod", "Ana", Role.MODERATOR))
+        assertThatThrownBy(() -> service.create(actor.getId(), "ana@udesa.edu.ar", "@ana_mod", "Ana", Role.MODERATOR))
                 .isInstanceOf(AdminAccountConflictException.class);
         verify(userRepository, never()).save(any());
     }
@@ -138,8 +138,7 @@ class AdminAccountServiceTest {
         User actor = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
         when(userRepository.existsByUsernameNormalized("@ana")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.create(actor.getId(),
-                "otra@udesa.edu.ar", "@Ana", "Ana", Role.MODERATOR))
+        assertThatThrownBy(() -> service.create(actor.getId(), "otra@udesa.edu.ar", "@Ana", "Ana", Role.MODERATOR))
                 .isInstanceOf(AdminAccountConflictException.class);
     }
 
@@ -162,8 +161,7 @@ class AdminAccountServiceTest {
         service = service("udesa.edu.ar");
         User actor = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
 
-        assertThatThrownBy(() -> service.create(actor.getId(),
-                "ana@gmail.com", "@ana_mod", "Ana", Role.MODERATOR))
+        assertThatThrownBy(() -> service.create(actor.getId(), "ana@gmail.com", "@ana_mod", "Ana", Role.MODERATOR))
                 .isInstanceOf(EmailDomainNotAllowedException.class)
                 .hasMessageContaining("udesa.edu.ar");
         verify(userRepository, never()).save(any());
@@ -174,8 +172,8 @@ class AdminAccountServiceTest {
         service = service("udesa.edu.ar");
         User actor = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
 
-        TemporaryCredential created = service.create(actor.getId(),
-                "Ana@UDESA.edu.ar", "@ana_mod", "Ana", Role.MODERATOR);
+        TemporaryCredential created =
+                service.create(actor.getId(), "Ana@UDESA.edu.ar", "@ana_mod", "Ana", Role.MODERATOR);
 
         assertThat(created.admin().getEmail()).isEqualTo("ana@udesa.edu.ar");
     }
@@ -246,8 +244,7 @@ class AdminAccountServiceTest {
     void moderadorNoPuedeListar() {
         User actor = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
 
-        assertThatThrownBy(() -> service.list(actor.getId()))
-                .isInstanceOf(AdminActionForbiddenException.class);
+        assertThatThrownBy(() -> service.list(actor.getId())).isInstanceOf(AdminActionForbiddenException.class);
     }
 
     private User user(Role role, AccountStatus status) {

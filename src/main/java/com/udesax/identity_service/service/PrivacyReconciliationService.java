@@ -2,11 +2,10 @@ package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
 /**
  * Barrido periódico de reconciliación para la propagación de privacidad a Social.

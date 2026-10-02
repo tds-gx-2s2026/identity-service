@@ -1,5 +1,12 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
@@ -9,29 +16,22 @@ import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.exception.InvalidAdminLookupException;
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 @ExtendWith(MockitoExtension.class)
 class AdminUserServiceTest {
 
     @Mock
     UserRepository userRepository;
+
     @Mock
     UserService userService;
 
@@ -282,24 +282,20 @@ class AdminUserServiceTest {
         User target = user(Role.USER, AccountStatus.DELETED);
         when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(target));
 
-        assertThatThrownBy(() -> service.lookup("@ana"))
-                .isInstanceOf(AdminTargetNotFoundException.class);
+        assertThatThrownBy(() -> service.lookup("@ana")).isInstanceOf(AdminTargetNotFoundException.class);
     }
 
     @Test
     void laBusquedaSinCoincidenciaDevuelveNoEncontrado() {
         when(userRepository.findByUsernameNormalized("@nadie")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.lookup("@nadie"))
-                .isInstanceOf(AdminTargetNotFoundException.class);
+        assertThatThrownBy(() -> service.lookup("@nadie")).isInstanceOf(AdminTargetNotFoundException.class);
     }
 
     @Test
     void laBusquedaVaciaEsInvalida() {
-        assertThatThrownBy(() -> service.lookup("  "))
-                .isInstanceOf(InvalidAdminLookupException.class);
-        assertThatThrownBy(() -> service.lookup(null))
-                .isInstanceOf(InvalidAdminLookupException.class);
+        assertThatThrownBy(() -> service.lookup("  ")).isInstanceOf(InvalidAdminLookupException.class);
+        assertThatThrownBy(() -> service.lookup(null)).isInstanceOf(InvalidAdminLookupException.class);
     }
 
     // --- exportacion CSV (#169) ---
@@ -308,8 +304,8 @@ class AdminUserServiceTest {
     void superadminExportaCuentasActivasYSuspendidasSinFiltro() {
         User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
         List<User> expected = List.of(user(Role.USER, AccountStatus.ACTIVE));
-        when(userRepository.findForAdminExport(
-                List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%")).thenReturn(expected);
+        when(userRepository.findForAdminExport(List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%"))
+                .thenReturn(expected);
 
         assertThat(service.export(superadmin.getId(), null, null)).isSameAs(expected);
         assertThat(service.export(superadmin.getId(), "   ", "  ")).isSameAs(expected);
@@ -321,8 +317,8 @@ class AdminUserServiceTest {
 
         service.export(superadmin.getId(), "  An_A%\\  ", null);
 
-        verify(userRepository).findForAdminExport(
-                List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%an\\_a\\%\\\\%");
+        verify(userRepository)
+                .findForAdminExport(List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%an\\_a\\%\\\\%");
     }
 
     @Test
@@ -365,8 +361,7 @@ class AdminUserServiceTest {
                     .isInstanceOf(AdminActionForbiddenException.class);
         }
         UUID unknown = UUID.randomUUID();
-        assertThatThrownBy(() -> service.export(unknown, null, null))
-                .isInstanceOf(AdminActionForbiddenException.class);
+        assertThatThrownBy(() -> service.export(unknown, null, null)).isInstanceOf(AdminActionForbiddenException.class);
         verify(userRepository, never()).findForAdminExport(any(), any());
     }
 

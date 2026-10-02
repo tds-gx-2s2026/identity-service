@@ -1,12 +1,11 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.User;
-import org.springframework.stereotype.Component;
-
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import org.springframework.stereotype.Component;
 
 /**
  * CSV de usuarios para el Backoffice (#57/#169): RFC 4180 en UTF-8 con BOM para
@@ -25,12 +24,14 @@ public class UserCsvExporter {
         StringBuilder csv = new StringBuilder(BOM);
         appendRow(csv, HEADER);
         for (User user : users) {
-            appendRow(csv, List.of(
-                    user.getId().toString(),
-                    user.getUsername(),
-                    user.getEmail(),
-                    user.getStatus().name(),
-                    registeredAt(user.getCreatedAt())));
+            appendRow(
+                    csv,
+                    List.of(
+                            user.getId().toString(),
+                            user.getUsername(),
+                            user.getEmail(),
+                            user.getStatus().name(),
+                            registeredAt(user.getCreatedAt())));
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -40,7 +41,9 @@ public class UserCsvExporter {
             if (i > 0) {
                 csv.append(',');
             }
-            csv.append('"').append(neutralizeFormula(cells.get(i)).replace("\"", "\"\"")).append('"');
+            csv.append('"')
+                    .append(neutralizeFormula(cells.get(i)).replace("\"", "\"\""))
+                    .append('"');
         }
         csv.append(LINE_END);
     }
@@ -53,6 +56,8 @@ public class UserCsvExporter {
     }
 
     private String registeredAt(Instant createdAt) {
-        return createdAt == null ? "" : createdAt.truncatedTo(ChronoUnit.SECONDS).toString();
+        return createdAt == null
+                ? ""
+                : createdAt.truncatedTo(ChronoUnit.SECONDS).toString();
     }
 }

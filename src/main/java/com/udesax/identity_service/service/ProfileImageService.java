@@ -3,13 +3,12 @@ package com.udesax.identity_service.service;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.InvalidImageException;
 import com.udesax.identity_service.repository.UserRepository;
+import java.io.IOException;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.IOException;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -52,9 +51,13 @@ public class ProfileImageService {
     }
 
     private User update(UUID userId, MultipartFile file, boolean avatar) {
-        if (file == null || file.isEmpty()) throw new InvalidImageException("La imagen es obligatoria");
+        if (file == null || file.isEmpty()) {
+            throw new InvalidImageException("La imagen es obligatoria");
+        }
         long max = avatar ? AVATAR_MAX : HEADER_MAX;
-        if (file.getSize() > max) throw new InvalidImageException("La imagen supera el tamaño permitido");
+        if (file.getSize() > max) {
+            throw new InvalidImageException("La imagen supera el tamaño permitido");
+        }
         User user = userService.activeUser(userId);
         String newKey;
         try (var validationStream = file.getInputStream()) {
@@ -67,10 +70,13 @@ public class ProfileImageService {
             throw new InvalidImageException("No se pudo procesar la imagen");
         }
         String previous = avatar ? user.getAvatarKey() : user.getHeaderKey();
-        if (avatar) user.setAvatarKey(newKey); else user.setHeaderKey(newKey);
+        if (avatar) {
+            user.setAvatarKey(newKey);
+        } else {
+            user.setHeaderKey(newKey);
+        }
         User saved = userRepository.save(user);
         imageCleanup.deleteAfterCommit(previous);
         return saved;
     }
-
 }

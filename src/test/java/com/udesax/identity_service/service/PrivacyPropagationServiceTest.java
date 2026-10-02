@@ -1,8 +1,20 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,19 +32,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
-
-import java.time.Instant;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.stream.Stream;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PrivacyPropagationServiceTest {
@@ -77,7 +76,8 @@ class PrivacyPropagationServiceTest {
 
         ArgumentCaptor<HttpEntity<Void>> entityCaptor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(restTemplate).postForEntity(eq(expectedUrl), entityCaptor.capture(), eq(Void.class));
-        assertThat(entityCaptor.getValue().getHeaders().getFirst("X-Internal-Api-Key")).isEqualTo(API_KEY);
+        assertThat(entityCaptor.getValue().getHeaders().getFirst("X-Internal-Api-Key"))
+                .isEqualTo(API_KEY);
         verify(propagationMarker).clearPendingFollowsSync(userId, requestedAt);
     }
 
@@ -96,8 +96,7 @@ class PrivacyPropagationServiceTest {
         when(restTemplate.postForEntity(eq(expectedUrl), any(HttpEntity.class), eq(Void.class)))
                 .thenThrow(new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR));
 
-        assertThatCode(() -> propagationService.acceptPendingFollows(userId))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> propagationService.acceptPendingFollows(userId)).doesNotThrowAnyException();
 
         verify(propagationMarker, never()).clearPendingFollowsSync(any(), any());
     }
@@ -117,15 +116,15 @@ class PrivacyPropagationServiceTest {
         when(restTemplate.postForEntity(eq(expectedUrl), any(HttpEntity.class), eq(Void.class)))
                 .thenThrow(new ResourceAccessException("Read timed out"));
 
-        assertThatCode(() -> propagationService.acceptPendingFollows(userId))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> propagationService.acceptPendingFollows(userId)).doesNotThrowAnyException();
 
         verify(propagationMarker, never()).clearPendingFollowsSync(any(), any());
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("casosNoLlamanASocial")
-    void cuentaPrivadaSinMarcaOInactivaNoLlamaASocial(String descripcion, AccountStatus status, boolean isPrivate, Instant requestedAt) {
+    void cuentaPrivadaSinMarcaOInactivaNoLlamaASocial(
+            String descripcion, AccountStatus status, boolean isPrivate, Instant requestedAt) {
         UUID userId = UUID.randomUUID();
         User user = new User();
         user.setId(userId);
@@ -145,8 +144,7 @@ class PrivacyPropagationServiceTest {
         return Stream.of(
                 Arguments.of("Cuenta privada con marca", AccountStatus.ACTIVE, true, Instant.now()),
                 Arguments.of("Cuenta publica sin marca", AccountStatus.ACTIVE, false, null),
-                Arguments.of("Cuenta inactiva con marca", AccountStatus.SUSPENDED, false, Instant.now())
-        );
+                Arguments.of("Cuenta inactiva con marca", AccountStatus.SUSPENDED, false, Instant.now()));
     }
 
     @Test

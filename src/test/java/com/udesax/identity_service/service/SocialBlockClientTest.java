@@ -60,8 +60,7 @@ class SocialBlockClientTest {
     @Test
     void failsClosedWhenSocialIsUnreachable() {
         UUID viewer = UUID.randomUUID();
-        when(restTemplate.exchange(
-                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
                 .thenThrow(new ResourceAccessException("timeout"));
 
         assertThatThrownBy(() -> client.blockedIdsFor(viewer))
@@ -72,12 +71,10 @@ class SocialBlockClientTest {
     @Test
     void failsClosedOnMalformedBody() {
         UUID viewer = UUID.randomUUID();
-        when(restTemplate.exchange(
-                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
                 .thenReturn(ResponseEntity.ok(null));
 
-        assertThatThrownBy(() -> client.blockedIdsFor(viewer))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> client.blockedIdsFor(viewer)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -86,14 +83,11 @@ class SocialBlockClientTest {
         // El cuerpo va presente y bien formado a proposito: si no, un 500 con
         // .build() (equivalente a .body(null)) colaria por la rama de cuerpo
         // nulo y este test no estaria probando el chequeo de status code.
-        when(restTemplate.exchange(
-                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
-                .thenReturn(
-                        ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                                .body(new BlockedIdsResponse(List.of(), false)));
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+                .thenReturn(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .body(new BlockedIdsResponse(List.of(), false)));
 
-        assertThatThrownBy(() -> client.blockedIdsFor(viewer))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> client.blockedIdsFor(viewer)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -101,20 +95,17 @@ class SocialBlockClientTest {
         UUID viewer = UUID.randomUUID();
         // Cuerpo no nulo pero con blockedIds nulo: distinto del caso de
         // cuerpo nulo, cubre la tercera rama del OR por separado.
-        when(restTemplate.exchange(
-                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
                 .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(null, false)));
 
-        assertThatThrownBy(() -> client.blockedIdsFor(viewer))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> client.blockedIdsFor(viewer)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void failsClosedAndWarnsWhenTruncated() {
         UUID viewer = UUID.randomUUID();
         UUID blocked = UUID.randomUUID();
-        when(restTemplate.exchange(
-                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
                 .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(List.of(blocked), true)));
 
         // Con truncated=true sabemos que faltan bloqueos: filtrar con el set
@@ -128,25 +119,23 @@ class SocialBlockClientTest {
             assertThatThrownBy(() -> client.blockedIdsFor(viewer))
                     .isInstanceOfSatisfying(
                             ResponseStatusException.class,
-                            exception -> assertThat(exception.getStatusCode())
-                                    .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+                            exception ->
+                                    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
         } finally {
             logger.detachAppender(appender);
             appender.stop();
         }
 
-        assertThat(appender.list)
-                .anySatisfy(event -> {
-                    assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                    assertThat(event.getFormattedMessage()).contains("truncado", viewer.toString());
-                });
+        assertThat(appender.list).anySatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).contains("truncado", viewer.toString());
+        });
     }
 
     @Test
     void doesNotWarnWhenTheResponseIsNotTruncated() {
         UUID viewer = UUID.randomUUID();
-        when(restTemplate.exchange(
-                        any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.GET), any(), eq(BlockedIdsResponse.class)))
                 .thenReturn(ResponseEntity.ok(new BlockedIdsResponse(List.of(), false)));
 
         Logger logger = (Logger) LoggerFactory.getLogger(SocialBlockClient.class);

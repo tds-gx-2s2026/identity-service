@@ -1,5 +1,7 @@
 package com.udesax.identity_service.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.udesax.identity_service.dto.MediaUrls;
 import com.udesax.identity_service.support.PrefijoDeMediaPorDefecto;
 import org.junit.jupiter.api.Test;
@@ -9,8 +11,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(PrefijoDeMediaPorDefecto.class)
 class MediaUrlsConfigTest {
@@ -28,10 +28,11 @@ class MediaUrlsConfigTest {
             .withUserConfiguration(EscaneoDeMediaUrlsConfig.class);
 
     @Configuration
-    @ComponentScan(basePackageClasses = MediaUrlsConfig.class, excludeFilters = @ComponentScan.Filter(
-            type = FilterType.REGEX, pattern = ".*\\.config\\.(?!MediaUrlsConfig$).*"))
-    static class EscaneoDeMediaUrlsConfig {
-    }
+    @ComponentScan(
+            basePackageClasses = MediaUrlsConfig.class,
+            excludeFilters =
+                    @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*\\.config\\.(?!MediaUrlsConfig$).*"))
+    static class EscaneoDeMediaUrlsConfig {}
 
     @Test
     void elArranqueRealTomaMediaPublicPrefixDesdeApplicationProperties() {
@@ -70,8 +71,7 @@ class MediaUrlsConfigTest {
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(MediaUrls.media("k.png")).isEqualTo("/api/identity/media/k.png");
-                    assertThat(MediaUrls.defaultAvatar())
-                            .isEqualTo("/api/identity/media/default-avatar.svg");
+                    assertThat(MediaUrls.defaultAvatar()).isEqualTo("/api/identity/media/default-avatar.svg");
                 });
     }
 

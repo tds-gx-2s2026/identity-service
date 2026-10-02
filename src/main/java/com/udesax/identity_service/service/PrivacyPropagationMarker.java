@@ -1,12 +1,11 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Instant;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.Instant;
-import java.util.UUID;
 
 /**
  * Marca o limpia el estado de propagación de privacidad en transacciones independientes.

@@ -94,6 +94,14 @@ services:
       postgres:
         condition: service_healthy
 
+  lint:
+    <<: *maven-runner
+    command: ["./mvnw", "-B", "-ntp", "spotless:check", "checkstyle:check"]
+
+  lint-fix:
+    <<: *maven-runner
+    command: ["./mvnw", "-B", "-ntp", "spotless:apply"]
+
   # Lane UNITARIA (job `unit` de CI): solo Surefire + gate de cobertura.
   # No necesita Postgres, por eso no declara `depends_on`.  ./mvnw test corre
   # la fase `test` (unit) y dispara el check de JaCoCo.

@@ -4,13 +4,12 @@ import com.udesax.identity_service.dto.FeedProfileResponse;
 import com.udesax.identity_service.dto.FeedProfilesRequest;
 import com.udesax.identity_service.service.UserService;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/internal/users")

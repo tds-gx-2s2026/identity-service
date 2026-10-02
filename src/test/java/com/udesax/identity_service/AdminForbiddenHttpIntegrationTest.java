@@ -1,5 +1,7 @@
 package com.udesax.identity_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.jayway.jsonpath.JsonPath;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
@@ -26,8 +28,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.client.RestClient;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 /**
  * Rol insuficiente en rutas administrativas contra el servidor HTTP real, no
  * MockMvc. MockMvc no reproduce el error dispatch del contenedor: un 403 de
@@ -46,15 +46,29 @@ class AdminForbiddenHttpIntegrationTest {
         registry.add("internal.api-key", () -> "gateway-integration-key");
     }
 
-    @LocalServerPort int port;
-    @Autowired UserRepository userRepository;
-    @Autowired AuthSessionRepository authSessionRepository;
-    @Autowired RefreshTokenRepository refreshTokenRepository;
-    @Autowired EmailVerificationTokenRepository emailVerificationTokenRepository;
-    @Autowired PasswordEncoder passwordEncoder;
+    @LocalServerPort
+    int port;
 
-    @MockitoBean SecurityNotificationSender notificationSender;
-    @MockitoBean ImageStorage imageStorage;
+    @Autowired
+    UserRepository userRepository;
+
+    @Autowired
+    AuthSessionRepository authSessionRepository;
+
+    @Autowired
+    RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    SecurityNotificationSender notificationSender;
+
+    @MockitoBean
+    ImageStorage imageStorage;
 
     private RestClient http;
     private User moderator;
@@ -93,19 +107,25 @@ class AdminForbiddenHttpIntegrationTest {
     @Test
     void sinTokenSigueSiendo401YSuperadminExporta() {
         assertThat(get("/admin/users/export", null)).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(get("/admin/users/export", login("/auth/admin/login", superadmin))).isEqualTo(HttpStatus.OK);
+        assertThat(get("/admin/users/export", login("/auth/admin/login", superadmin)))
+                .isEqualTo(HttpStatus.OK);
     }
 
     private HttpStatus get(String path, String token) {
-        return http.get().uri(path)
+        return http.get()
+                .uri(path)
                 .headers(headers -> {
-                    if (token != null) headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+                    if (token != null) {
+                        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+                    }
                 })
-                .exchange((request, response) -> HttpStatus.valueOf(response.getStatusCode().value()));
+                .exchange((request, response) ->
+                        HttpStatus.valueOf(response.getStatusCode().value()));
     }
 
     private String login(String path, User user) {
-        String body = http.post().uri(path)
+        String body = http.post()
+                .uri(path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body("{\"identifier\":\"" + user.getEmail() + "\",\"password\":\"" + PASSWORD + "\"}")
                 .retrieve()

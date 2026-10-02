@@ -1,5 +1,16 @@
 package com.udesax.identity_service.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.config.SecurityConfig;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
@@ -14,6 +25,10 @@ import com.udesax.identity_service.service.AccessTokenValidationService;
 import com.udesax.identity_service.service.AdminUserService;
 import com.udesax.identity_service.service.AuthenticatedSession;
 import com.udesax.identity_service.service.UserCsvExporter;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -23,22 +38,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AdminUserController.class)
 @Import({SecurityConfig.class, UserCsvExporter.class})
@@ -52,8 +51,10 @@ class AdminUserControllerTest {
 
     @MockitoBean
     AdminUserService adminUserService;
+
     @MockitoBean
     AccessTokenValidationService accessTokenValidationService;
+
     @MockitoBean
     UserRepository userRepository;
 
@@ -213,13 +214,17 @@ class AdminUserControllerTest {
         user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
         when(adminUserService.export(ADMIN_ID, "ana", "ACTIVE")).thenReturn(List.of(user));
 
-        byte[] body = mvc.perform(get("/admin/users/export").param("q", "ana").param("status", "ACTIVE")
+        byte[] body = mvc.perform(get("/admin/users/export")
+                        .param("q", "ana")
+                        .param("status", "ACTIVE")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"usuarios.csv\""))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                .andReturn().getResponse().getContentAsByteArray();
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray();
 
         assertThat(new String(body, StandardCharsets.UTF_8))
                 .startsWith("﻿\"ID\",\"Handle\",\"Email\",\"Estado\",\"Fecha de Registro\"\r\n")

@@ -346,6 +346,12 @@ docker compose run --rm unit-tests
 
 # Solo integration tests, contra un PostgreSQL real levantado por Compose
 docker compose run --rm integration-tests
+
+# Lint: formato (Spotless) + reglas de codigo (Checkstyle)
+docker compose run --rm lint
+
+# Aplicar el formato si `lint` falla por formato (reescribe los archivos)
+docker compose run --rm lint-fix
 ```
 
 `integration-tests` depende del servicio `postgres` y espera a que este
@@ -372,6 +378,24 @@ Por defecto la conexion apunta a `localhost:5432` con las credenciales del
 servicio `postgres`. Se puede sobrescribir con las variables `DB_HOST`,
 `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` (o `DATABASE_URL`).
 
+### Lint y formato
+
+El lint tiene dos partes, las dos como plugins de Maven en el `pom.xml`:
+
+- **Spotless** verifica el **formato** con Palantir Java Format (4 espacios),
+  quita imports sin usar y ordena los imports. `./mvnw spotless:apply` lo
+  arregla solo; conviene correrlo antes de pushear.
+- **Checkstyle** verifica **reglas de codigo** que el formateador no ve: `if`
+  sin llaves, catch vacios, imports con `*`, `equals` sin `hashCode`,
+  comparar strings con `==`, nombres, etc. Las reglas estan en
+  `config/checkstyle/checkstyle.xml`; no incluye reglas de formato, para no
+  chocar con Spotless.
+
+```bash
+./mvnw spotless:check checkstyle:check   # lo mismo que el job `lint` de CI
+./mvnw spotless:apply                    # aplicar el formato
+```
+
 ### Cobertura y gate del 85%
 
 JaCoCo mide la cobertura de los **unit tests** (no de los integration, para no
@@ -391,8 +415,10 @@ target/site/jacoco/index.html
 ### Pipeline en GitHub Actions
 
 El workflow `.github/workflows/ci.yml` corre en cada **Pull Request** y en cada
-**push a `main`**, con dos jobs en paralelo:
+**push a `main`**, con tres jobs en paralelo:
 
+- **Lint + format** — corre `lint` (Spotless + Checkstyle). No compila ni
+  necesita base de datos, asi que falla rapido.
 - **Unit tests + coverage gate** — corre `unit-tests` y publica el reporte de
   cobertura (JaCoCo) y los resultados de Surefire como artifacts.
 - **Integration tests** — corre `integration-tests` contra PostgreSQL real y
@@ -410,8 +436,8 @@ cubiertas de la lógica de negocio, con las mismas exclusiones que
 (udesa-x#220). Los scripts del badge tienen tests (`.github/scripts/*.test.sh`)
 que corren en el job unit de cada PR.
 
-`main` debe configurarse con proteccion de rama exigiendo que ambos checks
-—*Unit tests + coverage gate* e *Integration tests*— pasen antes de poder
+`main` debe configurarse con proteccion de rama exigiendo que los tres checks
+—*Lint + format*, *Unit tests + coverage gate* e *Integration tests*— pasen antes de poder
 mergear (**Settings → Branches** en GitHub; requiere permisos de admin de la
 organizacion y no lo resuelve el workflow por si solo).
 

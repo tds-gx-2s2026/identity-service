@@ -12,6 +12,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint + format
+    runs-on: ubuntu-latest
+    env:
+      MAVEN_CACHE: ${{ github.workspace }}/.m2-cache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Maven repo
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.m2-cache
+          key: m2-${{ hashFiles('pom.xml') }}
+          restore-keys: m2-
+
+      - name: Run lint (containerized)
+        run: docker compose run --rm lint
+
   # ---------------------------------------------------------------------------
   # Job 1: lane UNITARIA + gate de cobertura (rapido, sin base de datos).
   # GitHub Actions solo orquesta Docker: el build/test corre DENTRO del

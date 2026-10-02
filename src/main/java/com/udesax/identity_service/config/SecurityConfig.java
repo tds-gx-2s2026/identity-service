@@ -1,6 +1,7 @@
 package com.udesax.identity_service.config;
 
 import com.udesax.identity_service.service.AccessTokenValidationService;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -16,8 +17,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-
-import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -41,24 +40,28 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http,
-            AccessTokenValidationService accessTokenValidationService,
-            Environment environment) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http, AccessTokenValidationService accessTokenValidationService, Environment environment)
+            throws Exception {
         String internalApiKey = environment.getProperty("internal.api-key", "");
-        return http
-                .cors(cors -> {})
+        return http.cors(cors -> {})
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/**", "/actuator/**", "/media/**").permitAll()
-                        .requestMatchers("/internal/**").hasRole("SERVICE")
+                .authorizeHttpRequests(auth -> auth.requestMatchers("/auth/**", "/actuator/**", "/media/**")
+                        .permitAll()
+                        .requestMatchers("/internal/**")
+                        .hasRole("SERVICE")
                         // Rol actual de Identity (el filtro JWT lo lee de la base, no del token).
                         // La exportacion (#169) es exclusiva de SUPERADMIN: va antes del comodin.
-                        .requestMatchers("/admin/users/export").hasRole("SUPERADMIN")
+                        .requestMatchers("/admin/users/export")
+                        .hasRole("SUPERADMIN")
                         // La gestion de administradores (#50) es exclusiva de SUPERADMIN: va antes del comodin.
-                        .requestMatchers("/admin/admins", "/admin/admins/**").hasRole("SUPERADMIN")
-                        .requestMatchers("/admin/**").hasAnyRole("MODERATOR", "SUPERADMIN")
-                        .anyRequest().authenticated())
+                        .requestMatchers("/admin/admins", "/admin/admins/**")
+                        .hasRole("SUPERADMIN")
+                        .requestMatchers("/admin/**")
+                        .hasAnyRole("MODERATOR", "SUPERADMIN")
+                        .anyRequest()
+                        .authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(
                                 (request, response, exception) -> response.sendError(HttpStatus.UNAUTHORIZED.value()))
@@ -69,9 +72,11 @@ public class SecurityConfig {
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             response.getWriter().write("{\"error\":\"Acceso denegado\"}");
                         }))
-                .addFilterBefore(new JwtAuthenticationFilter(accessTokenValidationService),
+                .addFilterBefore(
+                        new JwtAuthenticationFilter(accessTokenValidationService),
                         UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(new InternalApiKeyAuthenticationFilter(internalApiKey),
+                .addFilterBefore(
+                        new InternalApiKeyAuthenticationFilter(internalApiKey),
                         UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

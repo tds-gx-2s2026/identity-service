@@ -1,9 +1,23 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,21 +32,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
-
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
 
 class ImageCleanupTransactionTest {
 
@@ -66,10 +65,12 @@ class ImageCleanupTransactionTest {
         ImageStorage imageStorage(List<String> events) {
             ImageStorage storage = mock(ImageStorage.class);
             doAnswer(inv -> {
-                String key = inv.getArgument(0, String.class);
-                events.add("delete:" + key);
-                return null;
-            }).when(storage).delete(anyString());
+                        String key = inv.getArgument(0, String.class);
+                        events.add("delete:" + key);
+                        return null;
+                    })
+                    .when(storage)
+                    .delete(anyString());
 
             try {
                 when(storage.store(any(InputStream.class), anyLong(), anyLong(), anyString()))
@@ -128,8 +129,13 @@ class ImageCleanupTransactionTest {
                 AuthSessionService authSessionService,
                 ImageCleanup imageCleanup) {
             return new UserService(
-                    userRepository, passwordEncoder, tokenRepository, verificationEmailSender,
-                    refreshTokenService, authSessionService, imageCleanup);
+                    userRepository,
+                    passwordEncoder,
+                    tokenRepository,
+                    verificationEmailSender,
+                    refreshTokenService,
+                    authSessionService,
+                    imageCleanup);
         }
 
         @Bean

@@ -1,5 +1,16 @@
 package com.udesax.identity_service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
@@ -12,6 +23,13 @@ import com.udesax.identity_service.service.ImageStorage;
 import com.udesax.identity_service.service.PrivacyReconciliationService;
 import com.udesax.identity_service.service.ProfileImageService;
 import com.udesax.identity_service.service.TokenPair;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -30,25 +48,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
-
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.time.Instant;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Tag("integration")
 @SpringBootTest
@@ -154,7 +153,8 @@ class PrivacyConcurrentWriteIntegrationTest {
                 .thenThrow(new ResourceAccessException("social down"));
 
         patchPrivacy(t, false).andExpect(status().isOk());
-        Instant markBeforePrivate = userRepository.findById(u.getId()).orElseThrow().getPendingFollowsSyncRequestedAt();
+        Instant markBeforePrivate =
+                userRepository.findById(u.getId()).orElseThrow().getPendingFollowsSyncRequestedAt();
         assertThat(markBeforePrivate).as("marca previa a volver a privada").isNotNull();
 
         CountDownLatch avatarReadUser = new CountDownLatch(1);
@@ -166,11 +166,13 @@ class PrivacyConcurrentWriteIntegrationTest {
         });
 
         MockMultipartFile png = new MockMultipartFile("file", "a.png", "image/png", pngBytes());
-        CompletableFuture<User> avatar = CompletableFuture.supplyAsync(
-                () -> profileImageService.updateAvatar(u.getId(), png));
+        CompletableFuture<User> avatar =
+                CompletableFuture.supplyAsync(() -> profileImageService.updateAvatar(u.getId(), png));
         assertThat(avatarReadUser.await(10, TimeUnit.SECONDS)).isTrue();
 
-        patchPrivacy(t, true).andExpect(status().isOk()).andExpect(jsonPath("$.isPrivate").value(true));
+        patchPrivacy(t, true)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isPrivate").value(true));
 
         releaseAvatar.countDown();
         avatar.get(10, TimeUnit.SECONDS);
@@ -181,7 +183,9 @@ class PrivacyConcurrentWriteIntegrationTest {
         reconciliationService.reconcile();
 
         User db = userRepository.findById(u.getId()).orElseThrow();
-        int socialCalls = org.mockito.Mockito.mockingDetails(restTemplate).getInvocations().size();
+        int socialCalls = org.mockito.Mockito.mockingDetails(restTemplate)
+                .getInvocations()
+                .size();
 
         assertThat(db.isPrivate()).as("is_private persistido").isTrue();
         assertThat(db.getPendingFollowsSyncRequestedAt()).as("marca").isNull();

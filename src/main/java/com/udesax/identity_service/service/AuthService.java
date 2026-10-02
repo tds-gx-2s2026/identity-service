@@ -2,31 +2,30 @@ package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.AuthSession;
-import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
-import com.udesax.identity_service.exception.InvalidCredentialsException;
-import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
+import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.InvalidPasswordException;
+import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
 import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
 import com.udesax.identity_service.exception.PasswordChangeRequiredException;
 import com.udesax.identity_service.exception.PasswordConfirmationMismatchException;
 import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
 import com.udesax.identity_service.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -45,14 +44,16 @@ public class AuthService {
     private final AuthSessionService authSessionService;
     private final AccessTokenValidationService accessTokenValidationService;
 
-    @Transactional(noRollbackFor = {InvalidCredentialsException.class, PasswordChangeRequiredException.class,
-            TemporaryPasswordExpiredException.class})
+    @Transactional(
+            noRollbackFor = {
+                InvalidCredentialsException.class,
+                PasswordChangeRequiredException.class,
+                TemporaryPasswordExpiredException.class
+            })
     public TokenPair login(String identifier, String rawPassword) {
         // 1. buscar usuario (email o username); no existe -> genérico
-        User candidate = findByIdentifier(identifier)
-                .orElseThrow(InvalidCredentialsException::new);
-        User user = userRepository.findByIdForUpdate(candidate.getId())
-                .orElseThrow(InvalidCredentialsException::new);
+        User candidate = findByIdentifier(identifier).orElseThrow(InvalidCredentialsException::new);
+        User user = userRepository.findByIdForUpdate(candidate.getId()).orElseThrow(InvalidCredentialsException::new);
 
         // 2. ¿bloqueada? -> rechazo inmediato sin chequear password
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now())) {
@@ -66,8 +67,7 @@ public class AuthService {
         }
 
         // 4. suspendida/eliminada -> mensaje específico, sólo tras password correcta
-        if (user.getStatus() == AccountStatus.SUSPENDED
-                || user.getStatus() == AccountStatus.DELETED) {
+        if (user.getStatus() == AccountStatus.SUSPENDED || user.getStatus() == AccountStatus.DELETED) {
             throw new AccountSuspendedException();
         }
 
@@ -88,9 +88,14 @@ public class AuthService {
         return issueTokens(user, session.getId());
     }
 
-    @Transactional(noRollbackFor = {InvalidCredentialsException.class, AdminAccessRequiredException.class,
-            AccountLockedException.class, PasswordChangeRequiredException.class,
-            TemporaryPasswordExpiredException.class})
+    @Transactional(
+            noRollbackFor = {
+                InvalidCredentialsException.class,
+                AdminAccessRequiredException.class,
+                AccountLockedException.class,
+                PasswordChangeRequiredException.class,
+                TemporaryPasswordExpiredException.class
+            })
     public TokenPair adminLogin(String identifier, String rawPassword) {
         User user = verifyAdminCredentials(identifier, rawPassword);
         requireNoPendingPasswordChange(user);
@@ -104,12 +109,19 @@ public class AuthService {
      * comparte el bloqueo del login administrativo: la temporal es una
      * credencial más y no puede probarse por fuerza bruta por esta vía.
      */
-    @Transactional(noRollbackFor = {InvalidCredentialsException.class, AdminAccessRequiredException.class,
-            AccountLockedException.class, PasswordAlreadyChangedException.class,
-            TemporaryPasswordExpiredException.class, InvalidPasswordException.class,
-            PasswordConfirmationMismatchException.class, NewPasswordSameAsCurrentException.class})
-    public TokenPair changeTemporaryPassword(String identifier, String temporaryPassword,
-            String newPassword, String confirmNewPassword) {
+    @Transactional(
+            noRollbackFor = {
+                InvalidCredentialsException.class,
+                AdminAccessRequiredException.class,
+                AccountLockedException.class,
+                PasswordAlreadyChangedException.class,
+                TemporaryPasswordExpiredException.class,
+                InvalidPasswordException.class,
+                PasswordConfirmationMismatchException.class,
+                NewPasswordSameAsCurrentException.class
+            })
+    public TokenPair changeTemporaryPassword(
+            String identifier, String temporaryPassword, String newPassword, String confirmNewPassword) {
         User user = verifyAdminCredentials(identifier, temporaryPassword);
         if (!user.isMustChangePassword()) {
             throw new PasswordAlreadyChangedException();
@@ -139,10 +151,8 @@ public class AuthService {
      * usuario bloqueado para escritura y con el contador admin ya reseteado.
      */
     private User verifyAdminCredentials(String identifier, String rawPassword) {
-        User candidate = findByIdentifier(identifier)
-                .orElseThrow(InvalidCredentialsException::new);
-        User user = userRepository.findByIdForUpdate(candidate.getId())
-                .orElseThrow(InvalidCredentialsException::new);
+        User candidate = findByIdentifier(identifier).orElseThrow(InvalidCredentialsException::new);
+        User user = userRepository.findByIdForUpdate(candidate.getId()).orElseThrow(InvalidCredentialsException::new);
 
         if (user.getAdminLockedUntil() != null && user.getAdminLockedUntil().isAfter(Instant.now())) {
             throw new AccountLockedException(user.getAdminLockedUntil());
@@ -167,8 +177,7 @@ public class AuthService {
             throw new AdminAccessRequiredException();
         }
 
-        if (user.getStatus() == AccountStatus.SUSPENDED
-                || user.getStatus() == AccountStatus.DELETED) {
+        if (user.getStatus() == AccountStatus.SUSPENDED || user.getStatus() == AccountStatus.DELETED) {
             throw new AccountSuspendedException();
         }
         return user;
@@ -198,12 +207,10 @@ public class AuthService {
         // La primera lectura permite respetar el orden global de locks: user -> token -> session.
         RefreshTokenContext candidate = refreshTokenService.inspect(rawRefreshToken);
 
-        User user = userRepository.findByIdForUpdate(candidate.userId())
-                .orElseThrow(InvalidRefreshTokenException::new);
+        User user = userRepository.findByIdForUpdate(candidate.userId()).orElseThrow(InvalidRefreshTokenException::new);
 
         // 3. re-chequear estado: un suspendido no puede seguir refrescando
-        if (user.getStatus() == AccountStatus.SUSPENDED
-                || user.getStatus() == AccountStatus.DELETED) {
+        if (user.getStatus() == AccountStatus.SUSPENDED || user.getStatus() == AccountStatus.DELETED) {
             throw new AccountSuspendedException();
         }
 
@@ -232,8 +239,7 @@ public class AuthService {
 
     private Optional<User> findByIdentifier(String identifier) {
         String normalized = identifier.toLowerCase();
-        return userRepository.findByEmail(normalized)
-                .or(() -> userRepository.findByUsernameNormalized(normalized));
+        return userRepository.findByEmail(normalized).or(() -> userRepository.findByUsernameNormalized(normalized));
     }
 
     private void registerFailedAttempt(User user) {

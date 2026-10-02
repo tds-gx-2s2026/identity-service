@@ -4,6 +4,8 @@ import com.udesax.identity_service.exception.ImageKeyCollisionException;
 import com.udesax.identity_service.exception.ImageNotFoundException;
 import com.udesax.identity_service.exception.ImageStorageUnavailableException;
 import com.udesax.identity_service.exception.InvalidImageException;
+import java.io.IOException;
+import java.io.InputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.InputStreamResource;
@@ -18,9 +20,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
-
-import java.io.IOException;
-import java.io.InputStream;
 
 public class S3ImageStorage implements ImageStorage, AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(S3ImageStorage.class);
@@ -77,9 +76,14 @@ public class S3ImageStorage implements ImageStorage, AutoCloseable {
      */
     private void deleteAfterFailedUpload(String s3Key) {
         try {
-            client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(s3Key).build());
+            client.deleteObject(
+                    DeleteObjectRequest.builder().bucket(bucket).key(s3Key).build());
         } catch (SdkException exception) {
-            log.warn("Falla al eliminar imagen {} tras una subida fallida: {}", s3Key, exception.getMessage(), exception);
+            log.warn(
+                    "Falla al eliminar imagen {} tras una subida fallida: {}",
+                    s3Key,
+                    exception.getMessage(),
+                    exception);
         }
     }
 
@@ -90,10 +94,8 @@ public class S3ImageStorage implements ImageStorage, AutoCloseable {
         }
 
         String s3Key = prefix + key;
-        GetObjectRequest request = GetObjectRequest.builder()
-                .bucket(bucket)
-                .key(s3Key)
-                .build();
+        GetObjectRequest request =
+                GetObjectRequest.builder().bucket(bucket).key(s3Key).build();
 
         try {
             ResponseInputStream<GetObjectResponse> response = client.getObject(request);
@@ -115,10 +117,8 @@ public class S3ImageStorage implements ImageStorage, AutoCloseable {
         }
 
         String s3Key = prefix + key;
-        DeleteObjectRequest request = DeleteObjectRequest.builder()
-                .bucket(bucket)
-                .key(s3Key)
-                .build();
+        DeleteObjectRequest request =
+                DeleteObjectRequest.builder().bucket(bucket).key(s3Key).build();
 
         try {
             client.deleteObject(request);
@@ -138,7 +138,8 @@ public class S3ImageStorage implements ImageStorage, AutoCloseable {
         }
         if (exception.statusCode() == 409) {
             if (exception.awsErrorDetails() != null
-                    && "ConditionalRequestConflict".equals(exception.awsErrorDetails().errorCode())) {
+                    && "ConditionalRequestConflict"
+                            .equals(exception.awsErrorDetails().errorCode())) {
                 return true;
             }
         }

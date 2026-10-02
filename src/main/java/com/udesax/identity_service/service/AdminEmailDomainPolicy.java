@@ -1,12 +1,11 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.exception.EmailDomainNotAllowedException;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
 /**
  * Restricción institucional de dominios para el alta de administradores (CA.4

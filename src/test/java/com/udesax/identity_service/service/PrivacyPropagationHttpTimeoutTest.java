@@ -1,14 +1,18 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.sun.net.httpserver.HttpServer;
 import com.udesax.identity_service.config.RestClientConfig;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
-
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,14 +22,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertTimeout;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class PrivacyPropagationHttpTimeoutTest {
 
@@ -66,10 +65,8 @@ class PrivacyPropagationHttpTimeoutTest {
 
         UserRepository userRepository = mock(UserRepository.class);
         PrivacyPropagationMarker marker = mock(PrivacyPropagationMarker.class);
-        PrivacyPropagationService service = new PrivacyPropagationService(
-                new RestClientConfig().restTemplate(500L, 500L),
-                userRepository,
-                marker);
+        PrivacyPropagationService service =
+                new PrivacyPropagationService(new RestClientConfig().restTemplate(500L, 500L), userRepository, marker);
 
         ReflectionTestUtils.setField(
                 service,

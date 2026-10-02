@@ -3,11 +3,11 @@ package com.udesax.identity_service.service;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.UserNotFoundException;
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Instant;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.Instant;
-import java.util.UUID;
 
 /**
  * Marks propagation timestamps for deleted users.

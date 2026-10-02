@@ -1,19 +1,29 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
 import com.udesax.identity_service.exception.ImageKeyCollisionException;
 import com.udesax.identity_service.exception.ImageNotFoundException;
 import com.udesax.identity_service.exception.ImageStorageUnavailableException;
 import com.udesax.identity_service.exception.InvalidImageException;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
@@ -28,17 +38,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
-
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.UUID;
-import java.util.stream.Stream;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class S3ImageStorageTest {
@@ -124,10 +123,8 @@ class S3ImageStorageTest {
 
     @Test
     void traduceOtrosErroresDelSdkAStorageNoDisponible() {
-        S3Exception s3Forbidden = (S3Exception) S3Exception.builder()
-                .statusCode(403)
-                .message("Access Denied")
-                .build();
+        S3Exception s3Forbidden = (S3Exception)
+                S3Exception.builder().statusCode(403).message("Access Denied").build();
         when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
                 .thenThrow(s3Forbidden);
 
@@ -184,8 +181,7 @@ class S3ImageStorageTest {
         ApiCallTimeoutException timeout = ApiCallTimeoutException.create(1000L);
         when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
                 .thenThrow(timeout);
-        when(s3Client.deleteObject(any(DeleteObjectRequest.class)))
-                .thenThrow(SdkClientException.create("red"));
+        when(s3Client.deleteObject(any(DeleteObjectRequest.class))).thenThrow(SdkClientException.create("red"));
 
         byte[] bytes = new byte[10];
         assertThatThrownBy(() -> storage.store(new ByteArrayInputStream(bytes), bytes.length, 100, "png"))
@@ -194,10 +190,7 @@ class S3ImageStorageTest {
     }
 
     private static Stream<SdkException> erroresDelCliente() {
-        return Stream.of(
-                SdkClientException.create("red"),
-                ApiCallTimeoutException.create(1000L)
-        );
+        return Stream.of(SdkClientException.create("red"), ApiCallTimeoutException.create(1000L));
     }
 
     @Test
@@ -206,8 +199,7 @@ class S3ImageStorageTest {
         byte[] expectedBytes = "test-image-data".getBytes(StandardCharsets.UTF_8);
         ResponseInputStream<GetObjectResponse> responseInputStream = new ResponseInputStream<>(
                 GetObjectResponse.builder().build(),
-                AbortableInputStream.create(new ByteArrayInputStream(expectedBytes))
-        );
+                AbortableInputStream.create(new ByteArrayInputStream(expectedBytes)));
         when(s3Client.getObject(any(GetObjectRequest.class))).thenReturn(responseInputStream);
 
         Resource resource = storage.load(key);

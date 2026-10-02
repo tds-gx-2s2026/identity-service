@@ -1,20 +1,19 @@
 package com.udesax.identity_service.service;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
 import com.udesax.identity_service.exception.InvalidCredentialsException;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class AccountDeletionServiceTest {
@@ -62,8 +61,7 @@ class AccountDeletionServiceTest {
         // Arrange
         UUID userId = UUID.randomUUID();
         String password = "wrongpassword";
-        doThrow(new InvalidCredentialsException())
-                .when(userService).deleteAccount(userId, password);
+        doThrow(new InvalidCredentialsException()).when(userService).deleteAccount(userId, password);
 
         // Act & Assert
         assertThatThrownBy(() -> accountDeletionService.deleteAccountWithPropagation(userId, password))
@@ -72,5 +70,4 @@ class AccountDeletionServiceTest {
         // Verify propagation was NOT called
         verify(deletionPropagationService, never()).propagateDeletion(userId);
     }
-
 }

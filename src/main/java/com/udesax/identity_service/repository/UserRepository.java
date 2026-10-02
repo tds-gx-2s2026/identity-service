@@ -1,20 +1,19 @@
 package com.udesax.identity_service.repository;
 
-import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
 import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
@@ -44,8 +43,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             WHERE u.role IN :roles AND u.status <> :excludedStatus
             ORDER BY u.email
             """)
-    List<User> findAdministrators(@Param("roles") List<Role> roles,
-            @Param("excludedStatus") AccountStatus excludedStatus);
+    List<User> findAdministrators(
+            @Param("roles") List<Role> roles, @Param("excludedStatus") AccountStatus excludedStatus);
 
     /**
      * Búsqueda de usuarios ACTIVE por handle o display name, parcial y
@@ -58,9 +57,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * llegar vacía: SQL no admite NOT IN (), así que el llamante agrega un UUID
      * centinela que no puede pertenecer a ningún usuario.
      */
-    @Query(
-            value =
-                    """
+    @Query(value = """
                     SELECT u.* FROM users u
                     WHERE u.status = 'ACTIVE'
                       AND u.id NOT IN (:blockedIds)
@@ -75,8 +72,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                       END,
                       u.username_normalized ASC
                     LIMIT :limit OFFSET :offset
-                    """,
-            nativeQuery = true)
+                    """, nativeQuery = true)
     List<User> searchActive(
             @Param("contains") String contains,
             @Param("exactHandle") String exactHandle,
@@ -99,8 +95,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             ORDER BY u.createdAt ASC, u.id ASC
             """)
     List<User> findForAdminExport(
-            @Param("statuses") Collection<AccountStatus> statuses,
-            @Param("pattern") String pattern);
+            @Param("statuses") Collection<AccountStatus> statuses, @Param("pattern") String pattern);
 
     /**
      * Find users with incomplete deletion propagation.

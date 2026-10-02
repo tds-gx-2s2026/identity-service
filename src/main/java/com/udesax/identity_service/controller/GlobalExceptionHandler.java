@@ -1,35 +1,34 @@
 package com.udesax.identity_service.controller;
 
 import com.udesax.identity_service.exception.AccountLockedException;
+import com.udesax.identity_service.exception.AccountStatusConflictException;
+import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.AdminAccountConflictException;
+import com.udesax.identity_service.exception.AdminActionForbiddenException;
+import com.udesax.identity_service.exception.AdminTargetNotFoundException;
+import com.udesax.identity_service.exception.EmailNotVerifiedException;
+import com.udesax.identity_service.exception.ImageKeyCollisionException;
+import com.udesax.identity_service.exception.ImageNotFoundException;
+import com.udesax.identity_service.exception.ImageStorageUnavailableException;
+import com.udesax.identity_service.exception.InvalidAccessTokenException;
+import com.udesax.identity_service.exception.InvalidCredentialsException;
+import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
 import com.udesax.identity_service.exception.PasswordChangeRequiredException;
 import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
-import com.udesax.identity_service.exception.AccountStatusConflictException;
-import com.udesax.identity_service.exception.AdminActionForbiddenException;
-import com.udesax.identity_service.exception.AdminTargetNotFoundException;
-import com.udesax.identity_service.exception.AccountSuspendedException;
-import com.udesax.identity_service.exception.AdminAccessRequiredException;
-import com.udesax.identity_service.exception.EmailNotVerifiedException;
-import com.udesax.identity_service.exception.InvalidCredentialsException;
-import com.udesax.identity_service.exception.InvalidRefreshTokenException;
-import com.udesax.identity_service.exception.InvalidAccessTokenException;
-import com.udesax.identity_service.exception.ImageNotFoundException;
-import com.udesax.identity_service.exception.ImageStorageUnavailableException;
-import com.udesax.identity_service.exception.ImageKeyCollisionException;
-import org.springframework.dao.DataAccessException;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.transaction.TransactionException;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.TransactionException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -37,27 +36,30 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException exception) {
         String message = exception.getBindingResult().getFieldErrors().stream()
-                .findFirst().map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .findFirst()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
                 .orElse("Datos de registro inválidos");
         return ResponseEntity.badRequest().body(Map.of("error", message));
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
     ResponseEntity<Map<String, String>> handleInvalidCredentials(InvalidCredentialsException exception) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(Map.of("error", "Credenciales inválidas"));
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Credenciales inválidas"));
     }
 
     @ExceptionHandler(AccountLockedException.class)
     ResponseEntity<Map<String, Object>> handleAccountLocked(AccountLockedException exception) {
-        long minutes = Math.max(1, Duration.between(Instant.now(), exception.getLockedUntil()).toMinutes() + 1);
+        long minutes = Math.max(
+                1, Duration.between(Instant.now(), exception.getLockedUntil()).toMinutes() + 1);
         return ResponseEntity.status(HttpStatus.LOCKED)
                 .body(Map.of(
-                        "error", "Cuenta bloqueada temporalmente. Reintentá en " + minutes + " minutos.",
+                        "error",
+                        "Cuenta bloqueada temporalmente. Reintentá en " + minutes + " minutos.",
                         // instante exacto en ISO-8601, para que un cliente (ej. el
                         // formulario del backoffice) pueda rehabilitarse solo sin
                         // depender de "minutos" redondeados.
-                        "lockedUntil", exception.getLockedUntil().toString()));
+                        "lockedUntil",
+                        exception.getLockedUntil().toString()));
     }
 
     @ExceptionHandler(AdminAccessRequiredException.class)
@@ -68,28 +70,24 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AdminActionForbiddenException.class)
     ResponseEntity<Map<String, String>> handleAdminActionForbidden(AdminActionForbiddenException exception) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Map.of("error", exception.getMessage()));
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", exception.getMessage()));
     }
 
     // 404 solo en rutas administrativas: UserNotFoundException sigue cayendo en
     // el 400 generico para no habilitar enumeracion en los endpoints publicos.
     @ExceptionHandler(AdminTargetNotFoundException.class)
     ResponseEntity<Map<String, String>> handleAdminTargetNotFound(AdminTargetNotFoundException exception) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", exception.getMessage()));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", exception.getMessage()));
     }
 
     @ExceptionHandler(AccountStatusConflictException.class)
     ResponseEntity<Map<String, String>> handleAccountStatusConflict(AccountStatusConflictException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("error", exception.getMessage()));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", exception.getMessage()));
     }
 
     @ExceptionHandler(AccountSuspendedException.class)
     ResponseEntity<Map<String, String>> handleAccountSuspended(AccountSuspendedException exception) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(Map.of("error", "Cuenta suspendida"));
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Cuenta suspendida"));
     }
 
     @ExceptionHandler(EmailNotVerifiedException.class)
@@ -116,20 +114,17 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({AdminAccountConflictException.class, PasswordAlreadyChangedException.class})
     ResponseEntity<Map<String, String>> handleAdminAccountConflict(RuntimeException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("error", exception.getMessage()));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", exception.getMessage()));
     }
 
     @ExceptionHandler(InvalidRefreshTokenException.class)
     ResponseEntity<Map<String, String>> handleInvalidRefreshToken(InvalidRefreshTokenException exception) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(Map.of("error", "Token de refresco inválido"));
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Token de refresco inválido"));
     }
 
     @ExceptionHandler(InvalidAccessTokenException.class)
     ResponseEntity<Map<String, String>> handleInvalidAccessToken(InvalidAccessTokenException exception) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(Map.of("error", "Token de acceso inválido"));
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Token de acceso inválido"));
     }
 
     @ExceptionHandler({DataAccessException.class, TransactionException.class})
@@ -140,8 +135,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ImageNotFoundException.class)
     ResponseEntity<Map<String, String>> handleImageNotFound(ImageNotFoundException exception) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", "Imagen no encontrada"));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Imagen no encontrada"));
     }
 
     @ExceptionHandler({ImageStorageUnavailableException.class, ImageKeyCollisionException.class})
@@ -164,14 +158,11 @@ public class GlobalExceptionHandler {
         // puntos que tiran ResponseStatusException pasan un reason explicito,
         // asi que el fallback es defensivo, no camino real.
         return ResponseEntity.status(exception.getStatusCode())
-                .body(Map.of(
-                        "error",
-                        Objects.requireNonNullElse(exception.getReason(), "Error en la solicitud")));
+                .body(Map.of("error", Objects.requireNonNullElse(exception.getReason(), "Error en la solicitud")));
     }
 
     @ExceptionHandler(RuntimeException.class)
     ResponseEntity<Map<String, String>> handleBusinessError(RuntimeException exception) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("error", exception.getMessage()));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", exception.getMessage()));
     }
 }

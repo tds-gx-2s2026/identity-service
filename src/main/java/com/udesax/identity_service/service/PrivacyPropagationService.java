@@ -3,6 +3,9 @@ package com.udesax.identity_service.service;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,10 +15,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
-
-import java.time.Instant;
-import java.util.Optional;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -61,8 +60,10 @@ public class PrivacyPropagationService {
             if (response != null && response.getStatusCode().is2xxSuccessful()) {
                 propagationMarker.clearPendingFollowsSync(userId, requestedAt);
             } else {
-                logger.warn("Failed to accept pending follows in social service for user {}: status {}",
-                        userId, response != null ? response.getStatusCode() : "null");
+                logger.warn(
+                        "Failed to accept pending follows in social service for user {}: status {}",
+                        userId,
+                        response != null ? response.getStatusCode() : "null");
             }
         } catch (Exception e) {
             logger.warn("Failed to accept pending follows in social service for user {}", userId, e);

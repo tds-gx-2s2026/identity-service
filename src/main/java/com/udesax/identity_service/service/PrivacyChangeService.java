@@ -2,10 +2,9 @@ package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import com.udesax.identity_service.entity.User;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-
-import java.util.UUID;
 
 /**
  * Orquestador no transaccional del cambio de privacidad y propagación.

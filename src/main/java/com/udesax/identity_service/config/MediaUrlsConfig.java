@@ -11,7 +11,8 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class MediaUrlsConfig {
 
-    public MediaUrlsConfig(@Value("${app.media.public-prefix:" + MediaUrls.DEFAULT_PUBLIC_PREFIX + "}") String publicPrefix) {
+    public MediaUrlsConfig(
+            @Value("${app.media.public-prefix:" + MediaUrls.DEFAULT_PUBLIC_PREFIX + "}") String publicPrefix) {
         MediaUrls.configure(publicPrefix);
     }
 }

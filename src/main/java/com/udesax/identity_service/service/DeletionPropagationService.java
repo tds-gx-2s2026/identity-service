@@ -1,5 +1,6 @@
 package com.udesax.identity_service.service;
 
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,7 +9,6 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
-import java.util.UUID;
 
 /**
  * Handles propagation of user deletion to social and post services.
@@ -79,5 +79,4 @@ public class DeletionPropagationService {
             logger.warn("Failed to propagate user deletion to post service for user {}", userId, e);
         }
     }
-
 }

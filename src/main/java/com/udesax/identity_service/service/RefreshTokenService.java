@@ -4,17 +4,16 @@ import com.udesax.identity_service.entity.RefreshToken;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.InvalidRefreshTokenException;
 import com.udesax.identity_service.repository.RefreshTokenRepository;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.UUID;
 import java.util.List;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
 
 @Service
 public class RefreshTokenService {
@@ -43,13 +42,12 @@ public class RefreshTokenService {
     }
 
     public RefreshTokenContext inspect(String rawToken) {
-        return repository.findUsableContextByTokenHash(hash(rawToken))
-                .orElseThrow(InvalidRefreshTokenException::new);
+        return repository.findUsableContextByTokenHash(hash(rawToken)).orElseThrow(InvalidRefreshTokenException::new);
     }
 
     public RefreshTokenContext consume(String rawToken) {
-        RefreshToken token = repository.findByTokenHashForUpdate(hash(rawToken))
-                .orElseThrow(InvalidRefreshTokenException::new);
+        RefreshToken token =
+                repository.findByTokenHashForUpdate(hash(rawToken)).orElseThrow(InvalidRefreshTokenException::new);
         requireUsable(token);
         token.setRevoked(true);
         repository.save(token);
@@ -96,8 +94,7 @@ public class RefreshTokenService {
 
     private String hash(String raw) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(raw.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder(digest.length * 2);
             for (byte b : digest) {
                 sb.append(String.format("%02x", b));
@@ -106,6 +103,5 @@ public class RefreshTokenService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 no disponible", e);
         }
-
     }
 }

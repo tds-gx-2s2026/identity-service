@@ -1,5 +1,14 @@
 package com.udesax.identity_service.controller;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.config.SecurityConfig;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.exception.ImageKeyCollisionException;
@@ -13,6 +22,7 @@ import com.udesax.identity_service.service.PasswordChangeService;
 import com.udesax.identity_service.service.PrivacyChangeService;
 import com.udesax.identity_service.service.ProfileImageService;
 import com.udesax.identity_service.service.UserService;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -25,17 +35,6 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.util.UUID;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({MediaController.class, UserController.class})
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
@@ -67,8 +66,7 @@ class MediaControllerHttpTest {
 
     @Test
     void getMediaConKeyInexistenteResponde404ConError() throws Exception {
-        when(imageStorage.load("missing.png"))
-                .thenThrow(new ImageNotFoundException("Imagen no encontrada"));
+        when(imageStorage.load("missing.png")).thenThrow(new ImageNotFoundException("Imagen no encontrada"));
 
         mockMvc.perform(get("/media/missing.png"))
                 .andExpect(status().isNotFound())
@@ -90,8 +88,7 @@ class MediaControllerHttpTest {
     @NullSource
     @ValueSource(strings = {"image/png", "image/*", "application/json"})
     void getMediaInexistenteResponde404ConCualquierAccept(String acceptHeader) throws Exception {
-        when(imageStorage.load("missing.png"))
-                .thenThrow(new ImageNotFoundException("Imagen no encontrada"));
+        when(imageStorage.load("missing.png")).thenThrow(new ImageNotFoundException("Imagen no encontrada"));
 
         var request = get("/media/missing.png");
         if (acceptHeader != null) {
@@ -123,8 +120,7 @@ class MediaControllerHttpTest {
 
     @Test
     void getMediaConColisionResponde503() throws Exception {
-        when(imageStorage.load("collision.png"))
-                .thenThrow(new ImageKeyCollisionException("Colisión"));
+        when(imageStorage.load("collision.png")).thenThrow(new ImageKeyCollisionException("Colisión"));
 
         mockMvc.perform(get("/media/collision.png"))
                 .andExpect(status().isServiceUnavailable())
@@ -137,8 +133,7 @@ class MediaControllerHttpTest {
         when(accessTokenValidationService.validate("valid-token"))
                 .thenReturn(new AuthenticatedSession(userId, Role.USER, UUID.randomUUID()));
 
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "avatar.png", "image/png", new byte[]{1, 2, 3});
+        MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", new byte[] {1, 2, 3});
 
         when(profileImageService.updateAvatar(eq(userId), any(MultipartFile.class)))
                 .thenThrow(new ImageKeyCollisionException());

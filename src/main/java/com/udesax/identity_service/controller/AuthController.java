@@ -13,15 +13,20 @@ import com.udesax.identity_service.service.BearerTokenExtractor;
 import com.udesax.identity_service.service.TokenPair;
 import com.udesax.identity_service.service.UserService;
 import jakarta.validation.Valid;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/auth")
@@ -69,8 +74,12 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request) {
-        userService.register(request.email(), request.password(), request.username(),
-                request.displayName(), request.termsAccepted());
+        userService.register(
+                request.email(),
+                request.password(),
+                request.username(),
+                request.displayName(),
+                request.termsAccepted());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(Map.of("message", "Usuario registrado; revisá tu email para validar la cuenta"));
     }
@@ -111,8 +120,8 @@ public class AuthController {
 
     @PostMapping("/admin/first-password")
     public TokenResponse changeTemporaryPassword(@Valid @RequestBody ChangeTemporaryPasswordRequest request) {
-        TokenPair pair = authService.changeTemporaryPassword(request.identifier(), request.temporaryPassword(),
-                request.newPassword(), request.confirmNewPassword());
+        TokenPair pair = authService.changeTemporaryPassword(
+                request.identifier(), request.temporaryPassword(), request.newPassword(), request.confirmNewPassword());
         return toResponse(pair);
     }
 
@@ -126,9 +135,7 @@ public class AuthController {
     public ResponseEntity<AccessValidationResponse> validate(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         AuthenticatedSession session = authService.validate(BearerTokenExtractor.extract(authorization));
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(AccessValidationResponse.from(session));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(AccessValidationResponse.from(session));
     }
 
     @PostMapping("/logout")
@@ -139,10 +146,6 @@ public class AuthController {
     }
 
     private TokenResponse toResponse(TokenPair pair) {
-        return new TokenResponse(
-                pair.accessToken(),
-                pair.refreshToken(),
-                "Bearer",
-                accessTokenExpirationMs / 1000);
+        return new TokenResponse(pair.accessToken(), pair.refreshToken(), "Bearer", accessTokenExpirationMs / 1000);
     }
 }

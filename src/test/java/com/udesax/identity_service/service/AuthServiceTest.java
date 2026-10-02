@@ -1,35 +1,5 @@
 package com.udesax.identity_service.service;
 
-import com.udesax.identity_service.entity.AccountStatus;
-import com.udesax.identity_service.entity.AuthSession;
-import com.udesax.identity_service.entity.Role;
-import com.udesax.identity_service.entity.User;
-import com.udesax.identity_service.exception.AccountLockedException;
-import com.udesax.identity_service.exception.AccountSuspendedException;
-import com.udesax.identity_service.exception.AdminAccessRequiredException;
-import com.udesax.identity_service.exception.EmailNotVerifiedException;
-import com.udesax.identity_service.exception.InvalidCredentialsException;
-import com.udesax.identity_service.exception.InvalidAccessTokenException;
-import com.udesax.identity_service.exception.InvalidRefreshTokenException;
-import com.udesax.identity_service.exception.InvalidPasswordException;
-import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
-import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
-import com.udesax.identity_service.exception.PasswordChangeRequiredException;
-import com.udesax.identity_service.exception.PasswordConfirmationMismatchException;
-import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
-import com.udesax.identity_service.repository.UserRepository;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.crypto.password.PasswordEncoder;
-
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Optional;
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,19 +8,53 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.AuthSession;
+import com.udesax.identity_service.entity.Role;
+import com.udesax.identity_service.entity.User;
+import com.udesax.identity_service.exception.AccountLockedException;
+import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AdminAccessRequiredException;
+import com.udesax.identity_service.exception.EmailNotVerifiedException;
+import com.udesax.identity_service.exception.InvalidAccessTokenException;
+import com.udesax.identity_service.exception.InvalidCredentialsException;
+import com.udesax.identity_service.exception.InvalidPasswordException;
+import com.udesax.identity_service.exception.InvalidRefreshTokenException;
+import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
+import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
+import com.udesax.identity_service.exception.PasswordChangeRequiredException;
+import com.udesax.identity_service.exception.PasswordConfirmationMismatchException;
+import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
+import com.udesax.identity_service.repository.UserRepository;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
     @Mock
     private PasswordEncoder passwordEncoder;
+
     @Mock
     private JwtService jwtService;
+
     @Mock
     private RefreshTokenService refreshTokenService;
+
     @Mock
     private AuthSessionService authSessionService;
+
     @Mock
     private AccessTokenValidationService accessTokenValidationService;
 
@@ -350,8 +354,7 @@ class AuthServiceTest {
         when(refreshTokenService.inspect("old-refresh")).thenReturn(context);
         when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(refreshTokenService.consume("old-refresh")).thenReturn(context);
-        when(authSessionService.requireActive(sessionId, user.getId()))
-                .thenReturn(session(user, sessionId));
+        when(authSessionService.requireActive(sessionId, user.getId())).thenReturn(session(user, sessionId));
         when(jwtService.generateAccessToken(user, sessionId)).thenReturn("nuevo-access");
         when(refreshTokenService.issue(user, sessionId)).thenReturn("nuevo-refresh");
 
@@ -370,8 +373,7 @@ class AuthServiceTest {
         when(refreshTokenService.inspect("old-refresh")).thenReturn(context);
         when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
 
-        assertThatThrownBy(() -> authService.refresh("old-refresh"))
-                .isInstanceOf(AccountSuspendedException.class);
+        assertThatThrownBy(() -> authService.refresh("old-refresh")).isInstanceOf(AccountSuspendedException.class);
 
         verify(refreshTokenService, never()).issue(any(User.class), any(UUID.class));
     }
@@ -379,12 +381,10 @@ class AuthServiceTest {
     @Test
     void refresh_usuarioInexistente_lanzaInvalidRefreshToken() {
         UUID userId = UUID.randomUUID();
-        when(refreshTokenService.inspect("old-refresh"))
-                .thenReturn(new RefreshTokenContext(userId, UUID.randomUUID()));
+        when(refreshTokenService.inspect("old-refresh")).thenReturn(new RefreshTokenContext(userId, UUID.randomUUID()));
         when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> authService.refresh("old-refresh"))
-                .isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> authService.refresh("old-refresh")).isInstanceOf(InvalidRefreshTokenException.class);
     }
 
     @Test
@@ -395,11 +395,9 @@ class AuthServiceTest {
         when(refreshTokenService.inspect("old-refresh")).thenReturn(context);
         when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(refreshTokenService.consume("old-refresh")).thenReturn(context);
-        when(authSessionService.requireActive(sessionId, user.getId()))
-                .thenThrow(new InvalidAccessTokenException());
+        when(authSessionService.requireActive(sessionId, user.getId())).thenThrow(new InvalidAccessTokenException());
 
-        assertThatThrownBy(() -> authService.refresh("old-refresh"))
-                .isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> authService.refresh("old-refresh")).isInstanceOf(InvalidRefreshTokenException.class);
     }
 
     @Test
@@ -488,7 +486,7 @@ class AuthServiceTest {
         when(passwordEncoder.matches("mala", "hash-guardado")).thenReturn(false);
 
         assertThatThrownBy(() -> authService.changeTemporaryPassword(
-                "ana@udesa.edu.ar", "mala", "NuevaClave123", "NuevaClave123"))
+                        "ana@udesa.edu.ar", "mala", "NuevaClave123", "NuevaClave123"))
                 .isInstanceOf(InvalidCredentialsException.class);
         assertThat(user.getAdminFailedLoginAttempts()).isEqualTo(1);
         assertThat(user.getPasswordHash()).isEqualTo("hash-guardado");
@@ -502,7 +500,7 @@ class AuthServiceTest {
         when(passwordEncoder.matches("mala", "hash-guardado")).thenReturn(false);
 
         assertThatThrownBy(() -> authService.changeTemporaryPassword(
-                "ana@udesa.edu.ar", "mala", "NuevaClave123", "NuevaClave123"))
+                        "ana@udesa.edu.ar", "mala", "NuevaClave123", "NuevaClave123"))
                 .isInstanceOf(AccountLockedException.class);
     }
 
@@ -513,7 +511,7 @@ class AuthServiceTest {
         when(passwordEncoder.matches("Temporal1234abcd", "hash-guardado")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.changeTemporaryPassword(
-                "ana@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "NuevaClave123"))
+                        "ana@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "NuevaClave123"))
                 .isInstanceOf(TemporaryPasswordExpiredException.class);
         assertThat(user.getPasswordHash()).isEqualTo("hash-guardado");
         assertThat(user.isMustChangePassword()).isTrue();
@@ -526,7 +524,7 @@ class AuthServiceTest {
         when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.changeTemporaryPassword(
-                "ana@udesa.edu.ar", "Password123", "NuevaClave123", "NuevaClave123"))
+                        "ana@udesa.edu.ar", "Password123", "NuevaClave123", "NuevaClave123"))
                 .isInstanceOf(PasswordAlreadyChangedException.class);
     }
 
@@ -538,7 +536,7 @@ class AuthServiceTest {
         when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.changeTemporaryPassword(
-                "ana@udesa.edu.ar", "Password123", "NuevaClave123", "NuevaClave123"))
+                        "ana@udesa.edu.ar", "Password123", "NuevaClave123", "NuevaClave123"))
                 .isInstanceOf(AdminAccessRequiredException.class);
     }
 
@@ -548,14 +546,14 @@ class AuthServiceTest {
         arrangeEmail(user);
         when(passwordEncoder.matches("Temporal1234abcd", "hash-guardado")).thenReturn(true);
 
-        assertThatThrownBy(() -> authService.changeTemporaryPassword(
-                "ana@udesa.edu.ar", "Temporal1234abcd", "corta", "corta"))
+        assertThatThrownBy(() ->
+                        authService.changeTemporaryPassword("ana@udesa.edu.ar", "Temporal1234abcd", "corta", "corta"))
                 .isInstanceOf(InvalidPasswordException.class);
         assertThatThrownBy(() -> authService.changeTemporaryPassword(
-                "ana@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "OtraClave123"))
+                        "ana@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "OtraClave123"))
                 .isInstanceOf(PasswordConfirmationMismatchException.class);
         assertThatThrownBy(() -> authService.changeTemporaryPassword(
-                "ana@udesa.edu.ar", "Temporal1234abcd", "Temporal1234abcd", "Temporal1234abcd"))
+                        "ana@udesa.edu.ar", "Temporal1234abcd", "Temporal1234abcd", "Temporal1234abcd"))
                 .isInstanceOf(NewPasswordSameAsCurrentException.class);
         assertThat(user.isMustChangePassword()).isTrue();
     }

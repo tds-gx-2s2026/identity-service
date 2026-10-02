@@ -1,11 +1,11 @@
 package com.udesax.identity_service.service;
 
-import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import java.util.List;
 
 /**
  * Reconciliation sweep for user deletion propagation.

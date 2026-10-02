@@ -1,5 +1,13 @@
 package com.udesax.identity_service.controller;
 
+import static org.hamcrest.Matchers.aMapWithSize;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import com.udesax.identity_service.config.SecurityConfig;
 import com.udesax.identity_service.dto.LoginRequest;
 import com.udesax.identity_service.dto.RefreshRequest;
@@ -7,41 +15,31 @@ import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
-import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
+import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.exception.PasswordAlreadyChangedException;
 import com.udesax.identity_service.exception.PasswordChangeRequiredException;
 import com.udesax.identity_service.exception.TemporaryPasswordExpiredException;
 import com.udesax.identity_service.repository.UserRepository;
-import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AuthService;
 import com.udesax.identity_service.service.AuthenticatedSession;
 import com.udesax.identity_service.service.JwtService;
 import com.udesax.identity_service.service.TokenPair;
 import com.udesax.identity_service.service.UserService;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
-import org.springframework.http.HttpHeaders;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
 import tools.jackson.databind.ObjectMapper;
-
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.UUID;
-
-import static org.hamcrest.Matchers.aMapWithSize;
-import static org.mockito.Mockito.verify;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AuthController.class)
 @Import(SecurityConfig.class)
@@ -75,8 +73,7 @@ class AuthLoginControllerTest {
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new LoginRequest("ana@udesa.edu.ar", "Password123"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("ana@udesa.edu.ar", "Password123"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access-jwt"))
                 .andExpect(jsonPath("$.refreshToken").value("refresh-tok"))
@@ -85,43 +82,36 @@ class AuthLoginControllerTest {
 
     @Test
     void login_credencialesInvalidas_devuelve401YMensajeGenerico() throws Exception {
-        when(authService.login(anyString(), anyString()))
-                .thenThrow(new InvalidCredentialsException());
+        when(authService.login(anyString(), anyString())).thenThrow(new InvalidCredentialsException());
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new LoginRequest("ana@udesa.edu.ar", "mala"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("ana@udesa.edu.ar", "mala"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("Credenciales inválidas"));
     }
 
     @Test
     void login_cuentaSuspendida_devuelve403() throws Exception {
-        when(authService.login(anyString(), anyString()))
-                .thenThrow(new AccountSuspendedException());
+        when(authService.login(anyString(), anyString())).thenThrow(new AccountSuspendedException());
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new LoginRequest("ana@udesa.edu.ar", "Password123"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("ana@udesa.edu.ar", "Password123"))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("Cuenta suspendida"));
     }
 
     @Test
     void login_emailNoVerificado_devuelveCodigoEstable() throws Exception {
-        when(authService.login(anyString(), anyString()))
-                .thenThrow(new EmailNotVerifiedException());
+        when(authService.login(anyString(), anyString())).thenThrow(new EmailNotVerifiedException());
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new LoginRequest("ana@udesa.edu.ar", "Password123"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("ana@udesa.edu.ar", "Password123"))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"))
-                .andExpect(jsonPath("$.error").value(
-                        "Revisá tu casilla de correo para validar tu cuenta."));
+                .andExpect(jsonPath("$.error").value("Revisá tu casilla de correo para validar tu cuenta."));
     }
 
     @Test
@@ -131,8 +121,7 @@ class AuthLoginControllerTest {
 
         mockMvc.perform(post("/auth/admin/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new LoginRequest("mod@udesa.edu.ar", "Password123"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("mod@udesa.edu.ar", "Password123"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access-jwt"))
                 .andExpect(jsonPath("$.refreshToken").value("refresh-tok"));
@@ -140,26 +129,22 @@ class AuthLoginControllerTest {
 
     @Test
     void adminLogin_usuarioRegular_devuelve403() throws Exception {
-        when(authService.adminLogin(anyString(), anyString()))
-                .thenThrow(new AdminAccessRequiredException());
+        when(authService.adminLogin(anyString(), anyString())).thenThrow(new AdminAccessRequiredException());
 
         mockMvc.perform(post("/auth/admin/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new LoginRequest("ana@udesa.edu.ar", "Password123"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("ana@udesa.edu.ar", "Password123"))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("Acceso restringido a administradores"));
     }
 
     @Test
     void adminLogin_credencialesInvalidas_devuelve401YMensajeGenerico() throws Exception {
-        when(authService.adminLogin(anyString(), anyString()))
-                .thenThrow(new InvalidCredentialsException());
+        when(authService.adminLogin(anyString(), anyString())).thenThrow(new InvalidCredentialsException());
 
         mockMvc.perform(post("/auth/admin/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new LoginRequest("mod@udesa.edu.ar", "mala"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("mod@udesa.edu.ar", "mala"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("Credenciales inválidas"));
     }
@@ -167,26 +152,22 @@ class AuthLoginControllerTest {
     @Test
     void adminLogin_bloqueadaPorTresIntentos_devuelve423ConLockedUntil() throws Exception {
         Instant lockedUntil = Instant.now().plus(30, ChronoUnit.MINUTES);
-        when(authService.adminLogin(anyString(), anyString()))
-                .thenThrow(new AccountLockedException(lockedUntil));
+        when(authService.adminLogin(anyString(), anyString())).thenThrow(new AccountLockedException(lockedUntil));
 
         mockMvc.perform(post("/auth/admin/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new LoginRequest("mod@udesa.edu.ar", "mala"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("mod@udesa.edu.ar", "mala"))))
                 .andExpect(status().isLocked())
                 .andExpect(jsonPath("$.lockedUntil").value(lockedUntil.toString()));
     }
 
     @Test
     void refresh_exitoso_devuelve200YTokens() throws Exception {
-        when(authService.refresh("old-refresh"))
-                .thenReturn(new TokenPair("nuevo-access", "nuevo-refresh"));
+        when(authService.refresh("old-refresh")).thenReturn(new TokenPair("nuevo-access", "nuevo-refresh"));
 
         mockMvc.perform(post("/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new RefreshRequest("old-refresh"))))
+                        .content(objectMapper.writeValueAsString(new RefreshRequest("old-refresh"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("nuevo-access"));
     }
@@ -195,14 +176,12 @@ class AuthLoginControllerTest {
     void validate_devuelveContratoExactoSinCachear() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
-        when(authService.validate("access"))
-                .thenReturn(new AuthenticatedSession(userId, Role.MODERATOR, sessionId));
+        when(authService.validate("access")).thenReturn(new AuthenticatedSession(userId, Role.MODERATOR, sessionId));
 
-        mockMvc.perform(post("/auth/validate")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer access"))
+        mockMvc.perform(post("/auth/validate").header(HttpHeaders.AUTHORIZATION, "Bearer access"))
                 .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$", aMapWithSize(3)))
                 .andExpect(jsonPath("$.sub").value(userId.toString()))
                 .andExpect(jsonPath("$.role").value("MODERATOR"))
@@ -215,30 +194,26 @@ class AuthLoginControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("Token de acceso inválido"));
 
-        mockMvc.perform(post("/auth/validate")
-                        .header(HttpHeaders.AUTHORIZATION, "Basic access"))
+        mockMvc.perform(post("/auth/validate").header(HttpHeaders.AUTHORIZATION, "Basic access"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("Token de acceso inválido"));
     }
 
     @Test
     void validate_falloDePersistencia_devuelve503Generico() throws Exception {
-        when(authService.validate("access"))
-                .thenThrow(new DataAccessResourceFailureException("detalle db"));
+        when(authService.validate("access")).thenThrow(new DataAccessResourceFailureException("detalle db"));
 
-        mockMvc.perform(post("/auth/validate")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer access"))
+        mockMvc.perform(post("/auth/validate").header(HttpHeaders.AUTHORIZATION, "Bearer access"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("Servicio de identidad no disponible"));
     }
 
     @Test
     void logout_revocaSesionActualYDevuelve204SinBody() throws Exception {
-        mockMvc.perform(post("/auth/logout")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer access"))
+        mockMvc.perform(post("/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer access"))
                 .andExpect(status().isNoContent())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .content().string(""));
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(""));
 
         verify(authService).logout("access");
     }
@@ -274,8 +249,8 @@ class AuthLoginControllerTest {
 
     @Test
     void cambioDeTemporal_esAnonimoYDevuelveTokens() throws Exception {
-        when(authService.changeTemporaryPassword("mod@udesa.edu.ar", "Temporal1234abcd",
-                "NuevaClave123", "NuevaClave123"))
+        when(authService.changeTemporaryPassword(
+                        "mod@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "NuevaClave123"))
                 .thenReturn(new TokenPair("access-jwt", "refresh-tok"));
 
         mockMvc.perform(post("/auth/admin/first-password")

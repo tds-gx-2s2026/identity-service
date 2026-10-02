@@ -29,7 +29,15 @@ public class InternalSessionController {
         Map<String, Object> result;
         try {
             var session = validation.validateState(new AccessTokenIdentity(request.sub(), request.sid()));
-            result = Map.of("active", true, "sub", session.sub(), "sid", session.sid(), "role", session.role().name());
+            result = Map.of(
+                    "active",
+                    true,
+                    "sub",
+                    session.sub(),
+                    "sid",
+                    session.sid(),
+                    "role",
+                    session.role().name());
         } catch (InvalidAccessTokenException invalid) {
             // 401 is reserved for invalid service credentials, never ambiguous with user state.
             result = Map.of("active", false);
