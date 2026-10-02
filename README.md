@@ -501,6 +501,21 @@ pendiente de verificación responde `403`
 con `code: "EMAIL_NOT_VERIFIED"`. Los clientes deben decidir el flujo de reenvío por
 ese código estable y usar `error` únicamente como texto para mostrar.
 
+### Verificación de email
+
+- `POST /auth/verify-email?token=`: endpoint para clientes de API y mobile. Responde JSON
+  `{"message":"Email verificado correctamente"}` (200), o JSON de error (`400` con `"error"`
+  si el token no es válido o expiró; `503` si la persistencia no está disponible).
+- `GET /auth/verify-email?token=`: endpoint para el enlace abierto desde el navegador. En los casos documentados responde
+  `text/html;charset=UTF-8` con cabeceras `Cache-Control: no-store` y `Referrer-Policy: no-referrer`.
+  - Éxito (token válido): responde `200` con la página de confirmación.
+  - Token inválido o ya utilizado: responde `400` con una página legible en español que explica que
+    el enlace no es válido o ya fue usado, e indica cómo iniciar sesión o pedir un nuevo mail.
+  - Token expirado: responde `400` con una página legible en español con instrucciones para solicitar un nuevo enlace desde la aplicación.
+  - Token faltante o vacío: responde `400` con una página legible en español indicando que el enlace está incompleto.
+  - Indisponibilidad de persistencia: responde `503` con una página en español solicitando reintentar en unos minutos.
+  - Por seguridad (prevención de XSS y fuga de información), ningún valor recibido por query ni mensaje crudo de error del backend se interpola en el HTML.
+
 `POST /auth/admin/login` es el login del backoffice (`{ identifier, password }`, misma
 forma que `/auth/login`), reservado a cuentas con rol `MODERATOR` o `SUPERADMIN`:
 
