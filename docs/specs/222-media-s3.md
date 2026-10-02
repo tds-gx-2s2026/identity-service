@@ -101,6 +101,11 @@ Traducción de errores:
 | `S3Exception` con status 412, o 409 con `errorCode` `ConditionalRequestConflict`, en `store` | `ImageKeyCollisionException` |
 | Cualquier otra `SdkException` (incluye 403) | `ImageStorageUnavailableException("Almacenamiento de imágenes no disponible", cause)` |
 
+Si `store` falla por cualquier causa que no sea una colisión, antes de lanzar la excepción intenta
+un `DeleteObject` de la misma key: un timeout puede llegar después de que S3 guardó el objeto, y
+como la key no se devuelve nadie más podría borrarlo. Si ese borrado falla, se registra con `WARN`
+y se propaga la falla original. En una colisión no se borra: el objeto existente no es de esta subida.
+
 `S3ImageStorage` implementa `AutoCloseable`; `close()` cierra el `S3Client`.
 
 ### R4. Adaptador local
@@ -242,6 +247,8 @@ Unitarios (Surefire, sin `@Tag("integration")`), JUnit 5, Mockito y AssertJ, com
 - `rechazaSinLlamarAS3SiElLargoSuperaElMaximo`.
 - `traduce412AColision` y `traduce409ConditionalRequestConflictAColision`.
 - `traduceOtrosErroresDelSdkAStorageNoDisponible` (en `store`, `load` y `delete`).
+- `storeBorraLaKeyIntentadaSiFallaLaSubida` (timeout y error de red): el `DeleteObject` usa la misma key prefijada del `PutObject`. En las colisiones (412/409) no se borra nada.
+- `siTambienFallaElBorradoSePropagaLaFallaDeLaSubida`: la causa sigue siendo la falla del `PutObject`.
 - `cargaComoInputStreamResourceExacto`: `resource.getClass() == InputStreamResource.class` y los bytes coinciden.
 - `traduceNoSuchKeyAImagenNoEncontrada`.
 - `keyInvalidaEnLoadEsImagenNoEncontradaSinLlamarAS3`.
