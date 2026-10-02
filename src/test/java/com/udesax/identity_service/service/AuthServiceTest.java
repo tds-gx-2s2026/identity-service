@@ -78,7 +78,7 @@ class AuthServiceTest {
     void login_usuarioInexistente_lanzaCredencialesInvalidas() {
         // Arrange: ni por email ni por username aparece
         when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.empty());
-        when(userRepository.findByUsernameNormalized("ana@udesa.edu.ar")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("@ana@udesa.edu.ar")).thenReturn(Optional.empty());
 
         // Act + Assert: mensaje genérico
         assertThatThrownBy(() -> authService.login("ana@udesa.edu.ar", "Password123"))
@@ -197,6 +197,59 @@ class AuthServiceTest {
         assertThat(pair.accessToken()).isEqualTo("access-jwt");
     }
 
+    @Test
+    void login_porUsernameSinArroba_funciona() {
+        User user = activeVerifiedUser();
+        when(userRepository.findByEmail("ana")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+        UUID sessionId = UUID.randomUUID();
+        when(authSessionService.create(user)).thenReturn(session(user, sessionId));
+        when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
+        when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
+
+        TokenPair pair = authService.login("ana", "Password123");
+
+        assertThat(pair.accessToken()).isEqualTo("access-jwt");
+    }
+
+    @Test
+    void login_porUsernameSinArrobaEnMayusculas_funciona() {
+        User user = activeVerifiedUser();
+        when(userRepository.findByEmail("ana")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+        UUID sessionId = UUID.randomUUID();
+        when(authSessionService.create(user)).thenReturn(session(user, sessionId));
+        when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
+        when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
+
+        TokenPair pair = authService.login("ANA", "Password123");
+
+        assertThat(pair.accessToken()).isEqualTo("access-jwt");
+    }
+
+    @Test
+    void adminLogin_porUsernameSinArroba_funciona() {
+        User user = activeVerifiedModerator();
+        user.setUsername("@mod");
+        user.setUsernameNormalized("@mod");
+        when(userRepository.findByEmail("mod")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("@mod")).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+        UUID sessionId = UUID.randomUUID();
+        when(authSessionService.create(user)).thenReturn(session(user, sessionId));
+        when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
+        when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
+
+        TokenPair pair = authService.adminLogin("mod", "Password123");
+
+        assertThat(pair.accessToken()).isEqualTo("access-jwt");
+    }
+
     private User activeVerifiedModerator() {
         User user = activeVerifiedUser();
         user.setRole(Role.MODERATOR);
@@ -206,7 +259,7 @@ class AuthServiceTest {
     @Test
     void adminLogin_usuarioInexistente_lanzaCredencialesInvalidas() {
         when(userRepository.findByEmail("mod@udesa.edu.ar")).thenReturn(Optional.empty());
-        when(userRepository.findByUsernameNormalized("mod@udesa.edu.ar")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("@mod@udesa.edu.ar")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> authService.adminLogin("mod@udesa.edu.ar", "Password123"))
                 .isInstanceOf(InvalidCredentialsException.class);

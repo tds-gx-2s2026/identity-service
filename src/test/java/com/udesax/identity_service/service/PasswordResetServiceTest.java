@@ -201,4 +201,32 @@ class PasswordResetServiceTest {
         verify(userRepository).save(user);
         verify(passwordResetEmailSender).sendResetLink(user.getEmail(), user.getPasswordResetToken());
     }
+
+    @Test
+    void alPedirResetPorUsernameSinArroba_encuentraLaCuenta() {
+        User user = new User();
+        user.setPasswordResetRequestCount(0);
+        when(userRepository.findByEmail("ana")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(user));
+
+        passwordResetService.requestPasswordReset("ana");
+
+        assertThat(user.getPasswordResetToken()).isNotBlank();
+        verify(userRepository).save(user);
+        verify(passwordResetEmailSender).sendResetLink(user.getEmail(), user.getPasswordResetToken());
+    }
+
+    @Test
+    void alPedirResetPorUsernameSinArrobaEnMayusculas_encuentraLaCuenta() {
+        User user = new User();
+        user.setPasswordResetRequestCount(0);
+        when(userRepository.findByEmail("ana")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameNormalized("@ana")).thenReturn(Optional.of(user));
+
+        passwordResetService.requestPasswordReset("ANA");
+
+        assertThat(user.getPasswordResetToken()).isNotBlank();
+        verify(userRepository).save(user);
+        verify(passwordResetEmailSender).sendResetLink(user.getEmail(), user.getPasswordResetToken());
+    }
 }

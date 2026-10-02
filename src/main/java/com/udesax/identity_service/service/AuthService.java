@@ -238,8 +238,9 @@ public class AuthService {
     }
 
     private Optional<User> findByIdentifier(String identifier) {
-        String normalized = identifier.toLowerCase();
-        return userRepository.findByEmail(normalized).or(() -> userRepository.findByUsernameNormalized(normalized));
+        return userRepository
+                .findByEmail(UserIdentifier.normalizeEmail(identifier))
+                .or(() -> userRepository.findByUsernameNormalized(UserIdentifier.normalizeUsername(identifier)));
     }
 
     private void registerFailedAttempt(User user) {
