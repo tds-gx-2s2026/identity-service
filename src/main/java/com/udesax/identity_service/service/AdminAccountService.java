@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -41,6 +42,54 @@ public class AdminAccountService {
     @Transactional
     public TemporaryCredential create(UUID actorId, String email, String username, String displayName, Role role) {
         requireSuperAdmin(actorId);
+        User admin = newAdmin(email, username, displayName, role);
+        String temporaryPassword = assignTemporaryPassword(admin);
+        return new TemporaryCredential(userRepository.save(admin), temporaryPassword);
+    }
+
+    @Transactional(readOnly = true)
+    public List<User> list(UUID actorId) {
+        requireSuperAdmin(actorId);
+        return userRepository.findAdministrators(ADMIN_ROLES, AccountStatus.DELETED);
+    }
+
+    /** CA.3: una temporal vencida (o perdida) se reemplaza; la contraseña real de un admin no. */
+    @Transactional
+    public TemporaryCredential regenerate(UUID actorId, UUID adminId) {
+        requireSuperAdmin(actorId);
+        User admin = userRepository
+                .findByIdForUpdate(adminId)
+                .filter(user -> ADMIN_ROLES.contains(user.getRole()))
+                .filter(user -> user.getStatus() != AccountStatus.DELETED)
+                .orElseThrow(AdminTargetNotFoundException::new);
+        if (!admin.isMustChangePassword()) {
+            throw new AdminAccountConflictException("El administrador ya cambió su contraseña temporal");
+        }
+        // Un bloqueo por intentos con la temporal anterior no debe trabar la nueva.
+        admin.setAdminFailedLoginAttempts(0);
+        admin.setAdminLockedUntil(null);
+        String temporaryPassword = assignTemporaryPassword(admin);
+        return new TemporaryCredential(userRepository.save(admin), temporaryPassword);
+    }
+
+    /**
+     * Primer SUPERADMIN (#66): sin él nadie puede usar {@link #create}. Lo crea
+     * solo si no hay ningún SUPERADMIN no eliminado, así que es idempotente entre
+     * arranques. La contraseña la elige el operador y no es temporal: una
+     * temporal vencida no tendría quién la regenere.
+     */
+    @Transactional
+    public Optional<User> bootstrapSuperAdmin(String email, String username, String displayName, String password) {
+        if (userRepository.existsByRoleAndStatusNot(Role.SUPERADMIN, AccountStatus.DELETED)) {
+            return Optional.empty();
+        }
+        PasswordPolicy.validate(password);
+        User admin = newAdmin(email, username, displayName, Role.SUPERADMIN);
+        admin.setPasswordHash(passwordEncoder.encode(password));
+        return Optional.of(userRepository.save(admin));
+    }
+
+    private User newAdmin(String email, String username, String displayName, Role role) {
         if (role == null || !ADMIN_ROLES.contains(role)) {
             throw new InvalidAdminRoleException();
         }
@@ -74,35 +123,9 @@ public class AdminAccountService {
         admin.setDisplayName(displayName.trim());
         admin.setRole(role);
         admin.setStatus(AccountStatus.ACTIVE);
-        // Lo da de alta un SuperAdmin: no pasa por la verificación de email del registro.
+        // Lo da de alta un SuperAdmin (o el operador, en el bootstrap): no pasa por la verificación de email.
         admin.setEmailVerified(true);
-        String temporaryPassword = assignTemporaryPassword(admin);
-        return new TemporaryCredential(userRepository.save(admin), temporaryPassword);
-    }
-
-    @Transactional(readOnly = true)
-    public List<User> list(UUID actorId) {
-        requireSuperAdmin(actorId);
-        return userRepository.findAdministrators(ADMIN_ROLES, AccountStatus.DELETED);
-    }
-
-    /** CA.3: una temporal vencida (o perdida) se reemplaza; la contraseña real de un admin no. */
-    @Transactional
-    public TemporaryCredential regenerate(UUID actorId, UUID adminId) {
-        requireSuperAdmin(actorId);
-        User admin = userRepository
-                .findByIdForUpdate(adminId)
-                .filter(user -> ADMIN_ROLES.contains(user.getRole()))
-                .filter(user -> user.getStatus() != AccountStatus.DELETED)
-                .orElseThrow(AdminTargetNotFoundException::new);
-        if (!admin.isMustChangePassword()) {
-            throw new AdminAccountConflictException("El administrador ya cambió su contraseña temporal");
-        }
-        // Un bloqueo por intentos con la temporal anterior no debe trabar la nueva.
-        admin.setAdminFailedLoginAttempts(0);
-        admin.setAdminLockedUntil(null);
-        String temporaryPassword = assignTemporaryPassword(admin);
-        return new TemporaryCredential(userRepository.save(admin), temporaryPassword);
+        return admin;
     }
 
     private String assignTemporaryPassword(User admin) {
