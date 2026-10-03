@@ -243,6 +243,20 @@ class UserServiceTest {
     }
 
     @Test
+    void alReenviarVerificacionAUnaCuentaEliminada_laTrataComoInexistenteYNoMandaMail() {
+        User user = new User();
+        user.setEmail("ana@udesa.edu.ar");
+        user.setStatus(AccountStatus.DELETED);
+        when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> userService.resendVerification("ana@udesa.edu.ar"))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verify(tokenRepository, never()).save(any(EmailVerificationToken.class));
+        verify(verificationEmailSender, never()).sendVerificationToken(any(String.class), any(String.class));
+    }
+
+    @Test
     void alPasarDePrivadaAPublica_marcaAceptacionPendienteYNoLlamaASocial() {
         UUID userId = UUID.randomUUID();
         User user = user(userId, AccountStatus.ACTIVE);

@@ -138,14 +138,19 @@ class AuthServiceTest {
     }
 
     @Test
-    void login_cuentaEliminada_lanzaAccountSuspended() {
+    void login_cuentaEliminada_respondeComoCredencialesInvalidasSinMirarPasswordNiContar() {
+        // #9 CA.1: no puede volver a entrar, pero tampoco se revela que la cuenta existió
         User user = activeVerifiedUser();
         user.setStatus(AccountStatus.DELETED);
+        user.setLockedUntil(Instant.now().plus(10, ChronoUnit.MINUTES));
         arrangeEmail(user);
-        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.login("ana@udesa.edu.ar", "Password123"))
-                .isInstanceOf(AccountSuspendedException.class);
+                .isInstanceOf(InvalidCredentialsException.class);
+
+        verify(passwordEncoder, never()).matches(anyString(), anyString());
+        verify(userRepository, never()).save(any(User.class));
+        verify(authSessionService, never()).create(any(User.class));
     }
 
     @Test
@@ -365,6 +370,21 @@ class AuthServiceTest {
     }
 
     @Test
+    void adminLogin_cuentaEliminada_respondeComoCredencialesInvalidasSinContarIntentos() {
+        User user = activeVerifiedModerator();
+        user.setStatus(AccountStatus.DELETED);
+        user.setAdminFailedLoginAttempts(2);
+        arrangeEmail(user);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Password123"))
+                .isInstanceOf(InvalidCredentialsException.class);
+
+        assertThat(user.getAdminFailedLoginAttempts()).isEqualTo(2);
+        verify(passwordEncoder, never()).matches(anyString(), anyString());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
     void adminLogin_moderador_exitoso_devuelveParDeTokensYReseteaContadorAdmin() {
         User user = activeVerifiedModerator();
         user.setAdminFailedLoginAttempts(1);
@@ -428,6 +448,20 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.refresh("old-refresh")).isInstanceOf(AccountSuspendedException.class);
 
+        verify(refreshTokenService, never()).issue(any(User.class), any(UUID.class));
+    }
+
+    @Test
+    void refresh_usuarioEliminado_respondeComoRefreshInvalidoSinConsumirlo() {
+        User user = activeVerifiedUser();
+        user.setStatus(AccountStatus.DELETED);
+        RefreshTokenContext context = new RefreshTokenContext(user.getId(), UUID.randomUUID());
+        when(refreshTokenService.inspect("old-refresh")).thenReturn(context);
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.refresh("old-refresh")).isInstanceOf(InvalidRefreshTokenException.class);
+
+        verify(refreshTokenService, never()).consume(anyString());
         verify(refreshTokenService, never()).issue(any(User.class), any(UUID.class));
     }
 

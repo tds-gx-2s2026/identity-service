@@ -3,10 +3,12 @@ package com.udesax.identity_service.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.InvalidPasswordException;
 import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
@@ -65,6 +67,35 @@ class PasswordResetServiceTest {
         when(userRepository.findByEmail("noexiste@udesa.edu.ar")).thenReturn(Optional.empty());
 
         passwordResetService.requestPasswordReset("noexiste@udesa.edu.ar");
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void alPedirResetDeUnaCuentaEliminada_noGeneraTokenNiMandaMail() {
+        User user = new User();
+        user.setEmail("ana@udesa.edu.ar");
+        user.setStatus(AccountStatus.DELETED);
+        when(userRepository.findByEmail("ana@udesa.edu.ar")).thenReturn(Optional.of(user));
+
+        passwordResetService.requestPasswordReset("ana@udesa.edu.ar");
+
+        assertThat(user.getPasswordResetToken()).isNull();
+        verify(userRepository, never()).save(any(User.class));
+        verify(passwordResetEmailSender, never()).sendResetLink(anyString(), anyString());
+    }
+
+    @Test
+    void alResetearConTokenDeUnaCuentaEliminada_loTrataComoInexistente() {
+        // Token pedido antes de eliminar la cuenta: ya no sirve para cambiar la contraseña.
+        User user = new User();
+        user.setStatus(AccountStatus.DELETED);
+        user.setPasswordResetToken("token-previo");
+        user.setPasswordResetTokenExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
+        when(userRepository.findByPasswordResetTokenForUpdate("token-previo")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> passwordResetService.resetPassword("token-previo", "NuevaPassword123"))
+                .isInstanceOf(PasswordResetTokenNotFoundException.class);
 
         verify(userRepository, never()).save(any(User.class));
     }

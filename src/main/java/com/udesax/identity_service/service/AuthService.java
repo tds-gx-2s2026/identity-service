@@ -51,9 +51,8 @@ public class AuthService {
                 TemporaryPasswordExpiredException.class
             })
     public TokenPair login(String identifier, String rawPassword) {
-        // 1. buscar usuario (email o username); no existe -> genérico
-        User candidate = findByIdentifier(identifier).orElseThrow(InvalidCredentialsException::new);
-        User user = userRepository.findByIdForUpdate(candidate.getId()).orElseThrow(InvalidCredentialsException::new);
+        // 1. buscar usuario (email o username); no existe o eliminada -> genérico
+        User user = lockedLoginCandidate(identifier);
 
         // 2. ¿bloqueada? -> rechazo inmediato sin chequear password
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now())) {
@@ -66,8 +65,8 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
 
-        // 4. suspendida/eliminada -> mensaje específico, sólo tras password correcta
-        if (user.getStatus() == AccountStatus.SUSPENDED || user.getStatus() == AccountStatus.DELETED) {
+        // 4. suspendida -> mensaje específico, sólo tras password correcta
+        if (user.getStatus() == AccountStatus.SUSPENDED) {
             throw new AccountSuspendedException();
         }
 
@@ -151,8 +150,7 @@ public class AuthService {
      * usuario bloqueado para escritura y con el contador admin ya reseteado.
      */
     private User verifyAdminCredentials(String identifier, String rawPassword) {
-        User candidate = findByIdentifier(identifier).orElseThrow(InvalidCredentialsException::new);
-        User user = userRepository.findByIdForUpdate(candidate.getId()).orElseThrow(InvalidCredentialsException::new);
+        User user = lockedLoginCandidate(identifier);
 
         if (user.getAdminLockedUntil() != null && user.getAdminLockedUntil().isAfter(Instant.now())) {
             throw new AccountLockedException(user.getAdminLockedUntil());
@@ -177,7 +175,7 @@ public class AuthService {
             throw new AdminAccessRequiredException();
         }
 
-        if (user.getStatus() == AccountStatus.SUSPENDED || user.getStatus() == AccountStatus.DELETED) {
+        if (user.getStatus() == AccountStatus.SUSPENDED) {
             throw new AccountSuspendedException();
         }
         return user;
@@ -209,8 +207,13 @@ public class AuthService {
 
         User user = userRepository.findByIdForUpdate(candidate.userId()).orElseThrow(InvalidRefreshTokenException::new);
 
-        // 3. re-chequear estado: un suspendido no puede seguir refrescando
-        if (user.getStatus() == AccountStatus.SUSPENDED || user.getStatus() == AccountStatus.DELETED) {
+        // 3. re-chequear estado: una cuenta eliminada responde igual que un refresh
+        // revocado (el borrado ya los revoca), sin revelar que la cuenta existió;
+        // un suspendido no puede seguir refrescando
+        if (user.getStatus() == AccountStatus.DELETED) {
+            throw new InvalidRefreshTokenException();
+        }
+        if (user.getStatus() == AccountStatus.SUSPENDED) {
             throw new AccountSuspendedException();
         }
 
@@ -235,6 +238,20 @@ public class AuthService {
 
     public AuthenticatedSession validate(String rawAccessToken) {
         return accessTokenValidationService.validate(rawAccessToken);
+    }
+
+    /**
+     * Usuario del login (app o admin) bloqueado para escritura. Una cuenta
+     * eliminada se trata igual que una inexistente: 401 genérico antes de mirar
+     * lockout o contraseña, sin contar intentos ni revelar que la cuenta existió.
+     */
+    private User lockedLoginCandidate(String identifier) {
+        User candidate = findByIdentifier(identifier).orElseThrow(InvalidCredentialsException::new);
+        User user = userRepository.findByIdForUpdate(candidate.getId()).orElseThrow(InvalidCredentialsException::new);
+        if (user.getStatus() == AccountStatus.DELETED) {
+            throw new InvalidCredentialsException();
+        }
+        return user;
     }
 
     private Optional<User> findByIdentifier(String identifier) {
