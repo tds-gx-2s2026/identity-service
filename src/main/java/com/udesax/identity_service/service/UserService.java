@@ -112,7 +112,11 @@ public class UserService {
 
     public void resendVerification(String email) {
         String normalizedEmail = email.toLowerCase();
-        User user = userRepository.findByEmail(normalizedEmail).orElseThrow(UserNotFoundException::new);
+        // Una cuenta eliminada se trata como inexistente: no se le manda mail.
+        User user = userRepository
+                .findByEmail(normalizedEmail)
+                .filter(candidate -> candidate.getStatus() != AccountStatus.DELETED)
+                .orElseThrow(UserNotFoundException::new);
 
         tokenRepository.findAllByUserAndUsedFalse(user).forEach(previousToken -> {
             previousToken.markAsUsed();

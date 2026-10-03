@@ -500,6 +500,11 @@ o el username (con o sin `@`, sin distinguir mayúsculas). Cuando rechaza una cu
 pendiente de verificación responde `403`
 con `code: "EMAIL_NOT_VERIFIED"`. Los clientes deben decidir el flujo de reenvío por
 ese código estable y usar `error` únicamente como texto para mostrar.
+Una cuenta eliminada (`DELETE /users/me`) se trata como inexistente: `/auth/login` y
+`/auth/admin/login` responden `401` `"Credenciales inválidas"` sin mirar lockout ni
+contraseña (no cuenta intentos), `/auth/refresh` responde `401` como cualquier refresh
+revocado, y `/auth/forgot-password` y `/auth/resend-verification` no le mandan mail.
+`403 "Cuenta suspendida"` queda solo para cuentas suspendidas.
 
 ### Verificación de email
 

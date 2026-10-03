@@ -2,14 +2,22 @@ package com.udesax.identity_service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.AuthSession;
 import com.udesax.identity_service.entity.RefreshToken;
+import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
 import com.udesax.identity_service.repository.AuthSessionRepository;
@@ -19,6 +27,7 @@ import com.udesax.identity_service.service.AccountDeletionService;
 import com.udesax.identity_service.service.DeletionPropagationMarker;
 import com.udesax.identity_service.service.DeletionPropagationService;
 import com.udesax.identity_service.service.DeletionReconciliationService;
+import com.udesax.identity_service.service.PasswordResetEmailSender;
 import com.udesax.identity_service.service.UserService;
 import java.time.Instant;
 import java.util.List;
@@ -29,10 +38,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.client.RestTemplate;
 
 @Tag("integration")
@@ -67,8 +79,14 @@ class AccountDeletionIntegrationTest {
     @Autowired
     private DeletionReconciliationService reconciliationService;
 
+    @Autowired
+    private MockMvc mockMvc;
+
     @MockitoBean
     private RestTemplate restTemplate;
+
+    @MockitoBean
+    private PasswordResetEmailSender passwordResetEmailSender;
 
     private User user;
     private static final String PASSWORD = "ValidPassword123!";
@@ -298,6 +316,72 @@ class AccountDeletionIntegrationTest {
         // Try to use activeUser (which throws if status is not ACTIVE)
         assertThatThrownBy(() -> userService.activeUser(user.getId()))
                 .isInstanceOf(com.udesax.identity_service.exception.AccountSuspendedException.class);
+    }
+
+    @Test
+    void cuentaEliminadaPorHttpRespondeComoInexistenteEnLoginRefreshYForgotPassword() throws Exception {
+        // #9 CA.1: tras DELETE /users/me no puede volver a entrar, y la respuesta es la
+        // misma que para una cuenta inexistente (no "Cuenta suspendida"). El refresh
+        // previo ya quedó revocado por el borrado: responde como cualquier refresh inválido.
+        String tokens = mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody("test@example.com", PASSWORD)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String accessToken = JsonPath.read(tokens, "$.accessToken");
+        String refreshToken = JsonPath.read(tokens, "$.refreshToken");
+
+        mockMvc.perform(delete("/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk());
+
+        for (String identifier : List.of("test@example.com", "@testuser", "testuser")) {
+            mockMvc.perform(post("/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(loginBody(identifier, PASSWORD)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error").value("Credenciales inválidas"));
+        }
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Token de refresco inválido"));
+
+        mockMvc.perform(post("/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"test@example.com\"}"))
+                .andExpect(status().isOk());
+        verify(passwordResetEmailSender, never()).sendResetLink(anyString(), anyString());
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getPasswordResetToken())
+                .isNull();
+    }
+
+    @Test
+    void adminEliminadoRespondeCredencialesInvalidasEnElLoginAdministrativo() throws Exception {
+        user.setRole(Role.MODERATOR);
+        user.setStatus(AccountStatus.DELETED);
+        userRepository.save(user);
+
+        // Con la contraseña correcta y con una incorrecta la respuesta es la misma.
+        for (String password : List.of(PASSWORD, "Incorrecta123!")) {
+            mockMvc.perform(post("/auth/admin/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(loginBody("test@example.com", password)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error").value("Credenciales inválidas"));
+        }
+        // Una cuenta eliminada no acumula intentos fallidos del login admin.
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getAdminFailedLoginAttempts())
+                .isZero();
+    }
+
+    private static String loginBody(String identifier, String password) {
+        return "{\"identifier\":\"" + identifier + "\",\"password\":\"" + password + "\"}";
     }
 
     private User createDeletedUser(String email) {

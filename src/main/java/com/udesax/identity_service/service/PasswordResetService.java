@@ -1,5 +1,6 @@
 package com.udesax.identity_service.service;
 
+import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.NewPasswordSameAsCurrentException;
 import com.udesax.identity_service.exception.PasswordResetTokenExpiredException;
@@ -32,7 +33,8 @@ public class PasswordResetService {
                 .findByEmail(UserIdentifier.normalizeEmail(identifier))
                 .or(() -> userRepository.findByUsernameNormalized(UserIdentifier.normalizeUsername(identifier)));
 
-        if (maybeUser.isEmpty()) {
+        // Inexistente o eliminada: misma respuesta y sin mail, no revela que la cuenta existió.
+        if (maybeUser.isEmpty() || maybeUser.get().getStatus() == AccountStatus.DELETED) {
             return;
         }
 
@@ -63,6 +65,7 @@ public class PasswordResetService {
     public void resetPassword(String token, String newPassword) {
         User user = userRepository
                 .findByPasswordResetTokenForUpdate(token)
+                .filter(candidate -> candidate.getStatus() != AccountStatus.DELETED)
                 .orElseThrow(PasswordResetTokenNotFoundException::new);
 
         if (user.getPasswordResetTokenExpiresAt().isBefore(Instant.now())) {
