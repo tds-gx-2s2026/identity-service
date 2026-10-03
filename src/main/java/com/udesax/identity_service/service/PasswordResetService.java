@@ -61,6 +61,24 @@ public class PasswordResetService {
         passwordResetEmailSender.sendResetLink(user.getEmail(), user.getPasswordResetToken());
     }
 
+    /**
+     * Valida el token sin consumirlo, para que la página web de reseteo (#234)
+     * muestre el error antes de pedir la contraseña. Mismas reglas que
+     * {@link #resetPassword}: inexistente, ya usado o de una cuenta eliminada
+     * da "no encontrado"; fuera de los 10 minutos, "vencido".
+     */
+    @Transactional(readOnly = true)
+    public void validateResetToken(String token) {
+        User user = userRepository
+                .findByPasswordResetToken(token)
+                .filter(candidate -> candidate.getStatus() != AccountStatus.DELETED)
+                .orElseThrow(PasswordResetTokenNotFoundException::new);
+
+        if (user.getPasswordResetTokenExpiresAt().isBefore(Instant.now())) {
+            throw new PasswordResetTokenExpiredException();
+        }
+    }
+
     @Transactional
     public void resetPassword(String token, String newPassword) {
         User user = userRepository

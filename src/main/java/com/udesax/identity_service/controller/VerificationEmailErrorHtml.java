@@ -68,7 +68,9 @@ final class VerificationEmailErrorHtml {
             </html>
             """;
 
-    private static String render(String title, String heading, String description, String recoveryItems) {
+    // Plantilla de error compartida con la página de reseteo de contraseña (#234).
+    // Los argumentos son textos fijos del servidor: no se les aplica escape.
+    static String render(String title, String heading, String description, String recoveryItems) {
         return TEMPLATE.replace("{{TITLE}}", title)
                 .replace("{{HEADING}}", heading)
                 .replace("{{DESCRIPTION}}", description)
