@@ -654,6 +654,40 @@ base); un `MODERATOR` recibe `403`.
 `ADMIN_ALLOWED_EMAIL_DOMAINS` (por ejemplo `udesa.edu.ar`, separados por coma) restringe
 el dominio del email de los nuevos administradores. Vacía, no hay restricción.
 
+#### Primer SUPERADMIN y seed de administradores (#66)
+
+`/admin/admins` exige un `SUPERADMIN`, así que el primero se crea al arrancar el servicio
+a partir de cuatro variables:
+
+| Variable | Ejemplo |
+|---|---|
+| `BOOTSTRAP_SUPERADMIN_EMAIL` | `admin@udesa.edu.ar` |
+| `BOOTSTRAP_SUPERADMIN_USERNAME` | `@superadmin` |
+| `BOOTSTRAP_SUPERADMIN_DISPLAY_NAME` | `Super Admin` |
+| `BOOTSTRAP_SUPERADMIN_PASSWORD` | 8+ caracteres, una mayúscula y un número |
+
+- Sin `BOOTSTRAP_SUPERADMIN_EMAIL` el bootstrap está desactivado.
+- Solo crea la cuenta si no hay ningún `SUPERADMIN` no eliminado. Si ya existe uno, no
+  hace nada: reiniciar no duplica la cuenta ni pisa una contraseña que el admin cambió.
+- Con el email definido y otra variable vacía, o con valores inválidos (formato, dominio
+  fuera de `ADMIN_ALLOWED_EMAIL_DOMAINS`, contraseña débil, email o handle ya usados por
+  otra cuenta), **el servicio no arranca** y el log dice por qué. Nunca promueve una
+  cuenta existente (D3 de #50).
+- La contraseña es la configurada, no una temporal: una temporal vencida no tendría
+  ningún SuperAdmin que la regenere. Se puede cambiar después desde la cuenta.
+
+Los `MODERATOR` (y otros `SUPERADMIN`) se crean desde ese primer SuperAdmin con
+`POST /admin/admins`, o desde `/administradores` en el backoffice. Para reproducir el
+entorno desde cero:
+
+1. Completar las variables `BOOTSTRAP_SUPERADMIN_*` en `.env` y levantar el servicio.
+2. Entrar al backoffice con ese email y contraseña.
+3. Crear los moderadores en `/administradores` y pasarles su contraseña temporal.
+
+En el cluster, las cuatro variables salen de los GitHub Secrets homónimos, a través de
+`identity-service-secret`. Si los secrets no están cargados, quedan vacías y el bootstrap
+no hace nada.
+
 Quién puede actuar sobre quién (una violación devuelve `403`):
 
 | Actor \ Objetivo | `USER` | `MODERATOR` | `SUPERADMIN` | Propia cuenta |

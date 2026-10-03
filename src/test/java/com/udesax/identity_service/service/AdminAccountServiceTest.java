@@ -19,6 +19,7 @@ import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.EmailDomainNotAllowedException;
 import com.udesax.identity_service.exception.InvalidAdminRoleException;
 import com.udesax.identity_service.exception.InvalidEmailFormatException;
+import com.udesax.identity_service.exception.InvalidPasswordException;
 import com.udesax.identity_service.exception.InvalidRegistrationFieldException;
 import com.udesax.identity_service.exception.InvalidUsernameFormatException;
 import com.udesax.identity_service.repository.UserRepository;
@@ -245,6 +246,68 @@ class AdminAccountServiceTest {
         User actor = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
 
         assertThatThrownBy(() -> service.list(actor.getId())).isInstanceOf(AdminActionForbiddenException.class);
+    }
+
+    // --- bootstrap del primer SUPERADMIN (#66) ---
+
+    @Test
+    void bootstrapCreaElPrimerSuperadminConLaContrasenaConfigurada() {
+        Optional<User> created =
+                service.bootstrapSuperAdmin("Root@UdeSA.edu.ar", "@root_admin", "Root Admin", "Bootstrap123");
+
+        assertThat(created).isPresent();
+        User admin = created.get();
+        assertThat(admin.getEmail()).isEqualTo("root@udesa.edu.ar");
+        assertThat(admin.getUsername()).isEqualTo("@root_admin");
+        assertThat(admin.getUsernameNormalized()).isEqualTo("@root_admin");
+        assertThat(admin.getDisplayName()).isEqualTo("Root Admin");
+        assertThat(admin.getRole()).isEqualTo(Role.SUPERADMIN);
+        assertThat(admin.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        assertThat(admin.isEmailVerified()).isTrue();
+        assertThat(admin.getPasswordHash()).isEqualTo("hash:Bootstrap123");
+        // La contraseña la eligió el operador: no es temporal ni vence (no hay otro SuperAdmin que la regenere).
+        assertThat(admin.isMustChangePassword()).isFalse();
+        assertThat(admin.getTemporaryPasswordExpiresAt()).isNull();
+        verify(userRepository).save(admin);
+    }
+
+    @Test
+    void bootstrapNoHaceNadaSiYaExisteUnSuperadmin() {
+        when(userRepository.existsByRoleAndStatusNot(Role.SUPERADMIN, AccountStatus.DELETED))
+                .thenReturn(true);
+
+        Optional<User> created =
+                service.bootstrapSuperAdmin("root@udesa.edu.ar", "@root_admin", "Root Admin", "Bootstrap123");
+
+        assertThat(created).isEmpty();
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void bootstrapNoPromueveUnaCuentaExistente() {
+        when(userRepository.existsByEmail("root@udesa.edu.ar")).thenReturn(true);
+
+        assertThatThrownBy(() ->
+                        service.bootstrapSuperAdmin("root@udesa.edu.ar", "@root_admin", "Root Admin", "Bootstrap123"))
+                .isInstanceOf(AdminAccountConflictException.class);
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void bootstrapExigeLaPoliticaDeContrasenas() {
+        assertThatThrownBy(() -> service.bootstrapSuperAdmin("root@udesa.edu.ar", "@root_admin", "Root Admin", "corta"))
+                .isInstanceOf(InvalidPasswordException.class);
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void bootstrapRespetaLaRestriccionDeDominios() {
+        AdminAccountService restricted = service("udesa.edu.ar");
+
+        assertThatThrownBy(() ->
+                        restricted.bootstrapSuperAdmin("root@gmail.com", "@root_admin", "Root Admin", "Bootstrap123"))
+                .isInstanceOf(EmailDomainNotAllowedException.class);
+        verify(userRepository, never()).save(any(User.class));
     }
 
     private User user(Role role, AccountStatus status) {
