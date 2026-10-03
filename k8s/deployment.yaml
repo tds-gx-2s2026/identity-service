@@ -51,6 +51,26 @@ spec:
                 configMapKeyRef:
                   name: identity-service-config
                   key: admin-allowed-email-domains
+            - name: BOOTSTRAP_SUPERADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: bootstrap-superadmin-email
+            - name: BOOTSTRAP_SUPERADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: bootstrap-superadmin-username
+            - name: BOOTSTRAP_SUPERADMIN_DISPLAY_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: bootstrap-superadmin-display-name
+            - name: BOOTSTRAP_SUPERADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: bootstrap-superadmin-password
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
