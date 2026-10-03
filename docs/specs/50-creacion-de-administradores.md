@@ -20,6 +20,7 @@
 | D3 | Un email o handle ya registrado (de cualquier cuenta, incluidas las de usuarios comunes) se rechaza con `409`. No se promueven cuentas existentes. | Promover al usuario existente |
 | D4 | El cambio obligatorio es un paso aparte y anónimo: con contraseña temporal el login **no emite tokens**, responde `403` con `code`, y el cliente llama a `POST /auth/admin/first-password`. Recién ahí se emite la sesión. | Sesión limitada a "solo cambiar contraseña" |
 | D5 | Dominios autorizados en `app.admin.allowed-email-domains` (env `ADMIN_ALLOWED_EMAIL_DOMAINS`), separados por coma. Vacío = sin restricción. | Dominio fijo |
+| D6 | (#66) El primer `SUPERADMIN` lo crea Identity al arrancar desde `BOOTSTRAP_SUPERADMIN_*`, solo si no existe ninguno no eliminado. Su contraseña es la configurada (no temporal: no habría quién regenerarla) y respeta D3 y D5. Configuración incompleta o inválida = el servicio no arranca. | Migración SQL con credenciales; script manual contra la base; promover un usuario existente |
 
 ## 3. Datos
 
