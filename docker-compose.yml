@@ -45,7 +45,6 @@ services:
       PRIVACY_RECONCILE_INTERVAL_MS: ${PRIVACY_RECONCILE_INTERVAL_MS:-60000}
       PRIVACY_RECONCILE_ENABLED: ${PRIVACY_RECONCILE_ENABLED:-true}
       APP_BASE_URL: "${APP_BASE_URL:-http://localhost:${APP_PORT:-8080}}"
-      PASSWORD_RESET_URL: "${PASSWORD_RESET_URL:-udesaxmobile://auth/reset-password}"
       MAIL_HOST: ${MAIL_HOST:-host.docker.internal}
       MAIL_PORT: ${MAIL_PORT:-1025}
       MAIL_USERNAME: ${MAIL_USERNAME:-no-reply@udesa-x.local}

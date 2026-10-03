@@ -48,10 +48,8 @@ No hace falta instalar Java, Maven ni PostgreSQL para el flujo con containers.
    Compose toma de ese archivo `APP_PORT`, las URLs publicas, los datos de
    PostgreSQL, el tamaño del pool, `JWT_SECRET` y la configuracion SMTP. Las URLs
    del ejemplo se derivan de `APP_PORT` y se pueden reemplazar con
-   `APP_BASE_URL` y `PASSWORD_RESET_URL`. Para desarrollo mobile, esta última
-   usa `udesaxmobile://auth/reset-password`, que abre la pantalla de una
-   development build. Expo Go no registra el esquema propio y sólo debe usarse
-   con una URL `exp://.../--/auth/reset-password` para pruebas puntuales. Dentro de la red de Compose, la
+   `APP_BASE_URL`, la URL pública del servicio con la que se arman los links de
+   los mails de verificación y de recuperación de contraseña. Dentro de la red de Compose, la
    aplicacion usa el host `postgres` y el puerto interno `5432`; `DB_PORT`
    controla el puerto que se publica en la maquina local.
 
@@ -628,10 +626,16 @@ o eliminada responde `404`. Mobile no consume esta ruta directamente;
 `post-service` la usa al construir `GET /profiles/{id}`.
 
 El flujo `POST /auth/forgot-password` acepta `identifier` (email o username con o sin `@`, sin distinguir mayúsculas) y mantiene
-compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
-se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
-producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
-para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
+compatibilidad con el campo JSON `email`. El mail es multipart (HTML con un botón y
+texto plano) y el link es `{APP_BASE_URL}/auth/reset-password?token=…`, la misma URL
+pública https que usa el link de verificación (`app.verification.base-url`; en el
+entorno, la clave `app-base-url` del ConfigMap,
+`https://tds-group-2.tds-linar.udesa.edu.ar/api/identity`). Abre la página web de
+reseteo descrita en "Restablecer contraseña desde el navegador", que funciona en
+cualquier cliente de mail y sin build nativa (#234). La antigua variable
+`PASSWORD_RESET_URL` (deep link `udesaxmobile://auth/reset-password`) ya no se usa:
+la clave `password-reset-url` del ConfigMap y su variable en `k8s/deployment.yaml`
+quedan sin efecto y se pueden borrar en una limpieza de K8s aparte.
 
 ### Bloqueo administrativo (#54/#162)
 
