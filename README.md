@@ -48,10 +48,8 @@ No hace falta instalar Java, Maven ni PostgreSQL para el flujo con containers.
    Compose toma de ese archivo `APP_PORT`, las URLs publicas, los datos de
    PostgreSQL, el tamaño del pool, `JWT_SECRET` y la configuracion SMTP. Las URLs
    del ejemplo se derivan de `APP_PORT` y se pueden reemplazar con
-   `APP_BASE_URL` y `PASSWORD_RESET_URL`. Para desarrollo mobile, esta última
-   usa `udesaxmobile://auth/reset-password`, que abre la pantalla de una
-   development build. Expo Go no registra el esquema propio y sólo debe usarse
-   con una URL `exp://.../--/auth/reset-password` para pruebas puntuales. Dentro de la red de Compose, la
+   `APP_BASE_URL`, la URL pública del servicio con la que se arman los links de
+   los mails de verificación y de recuperación de contraseña. Dentro de la red de Compose, la
    aplicacion usa el host `postgres` y el puerto interno `5432`; `DB_PORT`
    controla el puerto que se publica en la maquina local.
 
@@ -521,6 +519,37 @@ revocado, y `/auth/forgot-password` y `/auth/resend-verification` no le mandan m
   - Indisponibilidad de persistencia: responde `503` con una página en español solicitando reintentar en unos minutos.
   - Por seguridad (prevención de XSS y fuga de información), ningún valor recibido por query ni mensaje crudo de error del backend se interpola en el HTML.
 
+### Restablecer contraseña desde el navegador (#234)
+
+El link del mail de "Olvidé mi contraseña" abre una página servida por Identity, así
+que funciona en cualquier cliente de mail y sin instalar una build nativa de la app.
+Todas las respuestas son `text/html;charset=UTF-8` con `Cache-Control: no-store`,
+`Referrer-Policy: no-referrer` (el token viaja en la URL) y un
+`Content-Security-Policy` restrictivo (sin recursos externos, sin iframes, el
+formulario solo se envía al mismo origen). Son rutas anónimas, como `/auth/verify-email`.
+
+- `GET /auth/reset-password?token=`: valida el token sin consumirlo. Si está vigente
+  responde `200` con el formulario de nueva contraseña y su confirmación (el token va
+  en un campo oculto, escapado). Token inválido o ya usado, vencido o faltante: `400`
+  con una página que explica el error y cómo pedir otro desde la app ("Olvidé mi
+  contraseña"); base no disponible: `503`.
+- `POST /auth/reset-password` con `application/x-www-form-urlencoded`
+  (`token`, `newPassword`, `confirmNewPassword`): lo envía el formulario. Usa el mismo
+  `PasswordResetService` que el endpoint JSON, así que se respetan los CA de #10
+  (token de 10 minutos y un solo uso, política de contraseñas, distinta de la actual,
+  revoca todas las sesiones). Éxito: `200` con "Tu contraseña se actualizó". Campos
+  vacíos, confirmación distinta, contraseña débil o igual a la actual: `400` con el
+  formulario y el mensaje (el token no se consume). Token inválido, usado o vencido:
+  `400` con la página de error.
+- `POST /auth/reset-password` con JSON sigue igual para mobile (`{ token, newPassword,
+  confirmNewPassword }` → JSON): Spring elige el handler por `Content-Type`.
+
+El formulario apunta a la ruta relativa `reset-password`, que resuelve a
+`/api/identity/auth/reset-password` detrás del API Gateway y a `/auth/reset-password`
+en local, sin configuración extra. El Gateway ya publica el `POST`; para que el link
+funcione en el entorno tiene que publicar también, como ruta anónima,
+`GET /api/identity/auth/reset-password` (igual que `GET /api/identity/auth/verify-email`).
+
 `POST /auth/admin/login` es el login del backoffice (`{ identifier, password }`, misma
 forma que `/auth/login`), reservado a cuentas con rol `MODERATOR` o `SUPERADMIN`:
 
@@ -597,10 +626,16 @@ o eliminada responde `404`. Mobile no consume esta ruta directamente;
 `post-service` la usa al construir `GET /profiles/{id}`.
 
 El flujo `POST /auth/forgot-password` acepta `identifier` (email o username con o sin `@`, sin distinguir mayúsculas) y mantiene
-compatibilidad con el campo JSON `email`. `PASSWORD_RESET_URL` configura el enlace que
-se envía por correo; por defecto usa `udesaxmobile://auth/reset-password`. En
-producción debe reemplazarse por un Universal Link/App Link HTTPS del dominio público,
-para abrir la app instalada y ofrecer un fallback web cuando no esté disponible.
+compatibilidad con el campo JSON `email`. El mail es multipart (HTML con un botón y
+texto plano) y el link es `{APP_BASE_URL}/auth/reset-password?token=…`, la misma URL
+pública https que usa el link de verificación (`app.verification.base-url`; en el
+entorno, la clave `app-base-url` del ConfigMap,
+`https://tds-group-2.tds-linar.udesa.edu.ar/api/identity`). Abre la página web de
+reseteo descrita en "Restablecer contraseña desde el navegador", que funciona en
+cualquier cliente de mail y sin build nativa (#234). La antigua variable
+`PASSWORD_RESET_URL` (deep link `udesaxmobile://auth/reset-password`) ya no se usa:
+la clave `password-reset-url` del ConfigMap y su variable en `k8s/deployment.yaml`
+quedan sin efecto y se pueden borrar en una limpieza de K8s aparte.
 
 ### Bloqueo administrativo (#54/#162)
 

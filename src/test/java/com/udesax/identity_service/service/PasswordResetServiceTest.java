@@ -260,4 +260,48 @@ class PasswordResetServiceTest {
         verify(userRepository).save(user);
         verify(passwordResetEmailSender).sendResetLink(user.getEmail(), user.getPasswordResetToken());
     }
+
+    @Test
+    void validarToken_vigente_noLanzaNiConsumeElToken() {
+        User user = new User();
+        user.setPasswordResetToken("token-valido");
+        user.setPasswordResetTokenExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
+        when(userRepository.findByPasswordResetToken("token-valido")).thenReturn(Optional.of(user));
+
+        passwordResetService.validateResetToken("token-valido");
+
+        assertThat(user.getPasswordResetToken()).isEqualTo("token-valido");
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void validarToken_inexistenteOUsado_lanzaNoEncontrado() {
+        when(userRepository.findByPasswordResetToken("token-usado")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> passwordResetService.validateResetToken("token-usado"))
+                .isInstanceOf(PasswordResetTokenNotFoundException.class);
+    }
+
+    @Test
+    void validarToken_deCuentaEliminada_loTrataComoInexistente() {
+        User user = new User();
+        user.setStatus(AccountStatus.DELETED);
+        user.setPasswordResetToken("token-previo");
+        user.setPasswordResetTokenExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
+        when(userRepository.findByPasswordResetToken("token-previo")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> passwordResetService.validateResetToken("token-previo"))
+                .isInstanceOf(PasswordResetTokenNotFoundException.class);
+    }
+
+    @Test
+    void validarToken_vencido_lanzaVencido() {
+        User user = new User();
+        user.setPasswordResetToken("token-vencido");
+        user.setPasswordResetTokenExpiresAt(Instant.now().minus(Duration.ofMinutes(1)));
+        when(userRepository.findByPasswordResetToken("token-vencido")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> passwordResetService.validateResetToken("token-vencido"))
+                .isInstanceOf(PasswordResetTokenExpiredException.class);
+    }
 }
