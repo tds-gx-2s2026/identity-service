@@ -9,6 +9,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -98,6 +100,26 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             """)
     List<User> findForAdminExport(
             @Param("statuses") Collection<AccountStatus> statuses, @Param("pattern") String pattern);
+
+    /**
+     * Buscador del Backoffice (#53/#160): cuentas en cualquier estado salvo
+     * `excludedStatus` cuyo email o handle contiene el patron, paginadas. El
+     * patron llega ya escapado (ESCAPE '\') y en minusculas; "%" no filtra.
+     * El orden lo define el Pageable.
+     */
+    @Query(value = """
+                    SELECT u FROM User u
+                    WHERE u.status <> :excludedStatus
+                      AND ( LOWER(u.email) LIKE :pattern ESCAPE '\\'
+                            OR u.usernameNormalized LIKE :pattern ESCAPE '\\' )
+                    """, countQuery = """
+                    SELECT COUNT(u) FROM User u
+                    WHERE u.status <> :excludedStatus
+                      AND ( LOWER(u.email) LIKE :pattern ESCAPE '\\'
+                            OR u.usernameNormalized LIKE :pattern ESCAPE '\\' )
+                    """)
+    Page<User> searchForAdmin(
+            @Param("excludedStatus") AccountStatus excludedStatus, @Param("pattern") String pattern, Pageable pageable);
 
     /**
      * Find users with incomplete deletion propagation.

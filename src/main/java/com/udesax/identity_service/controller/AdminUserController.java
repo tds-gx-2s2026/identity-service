@@ -1,6 +1,8 @@
 package com.udesax.identity_service.controller;
 
+import com.udesax.identity_service.dto.AdminUserDetailResponse;
 import com.udesax.identity_service.dto.AdminUserResponse;
+import com.udesax.identity_service.dto.AdminUserSearchPage;
 import com.udesax.identity_service.dto.SuspendUserRequest;
 import com.udesax.identity_service.service.AdminUserService;
 import com.udesax.identity_service.service.UserCsvExporter;
@@ -29,6 +31,20 @@ public class AdminUserController {
 
     private final AdminUserService adminUserService;
     private final UserCsvExporter userCsvExporter;
+
+    /** Buscador del Backoffice (#53/#160): parcial por email o handle, paginas de 20. */
+    @GetMapping
+    public AdminUserSearchPage search(
+            @RequestParam(value = "q", required = false) String query,
+            @RequestParam(value = "page", defaultValue = "0") int page) {
+        return AdminUserSearchPage.from(adminUserService.search(query, page));
+    }
+
+    /** Detalle con seguidores y posts (#53/#160). Las rutas literales (lookup, export) tienen prioridad. */
+    @GetMapping("/{id}")
+    public AdminUserDetailResponse detail(@PathVariable UUID id) {
+        return AdminUserDetailResponse.from(adminUserService.detail(id));
+    }
 
     @GetMapping("/lookup")
     public AdminUserResponse lookup(@RequestParam("q") String query) {

@@ -3,6 +3,7 @@ package com.udesax.identity_service.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +16,7 @@ import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.exception.InvalidAdminLookupException;
+import com.udesax.identity_service.exception.InvalidAdminSearchException;
 import com.udesax.identity_service.repository.UserRepository;
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +26,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 @ExtendWith(MockitoExtension.class)
 class AdminUserServiceTest {
@@ -35,11 +43,14 @@ class AdminUserServiceTest {
     @Mock
     UserService userService;
 
+    @Mock
+    AdminUserCountsClient countsClient;
+
     AdminUserService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminUserService(userRepository, userService);
+        service = new AdminUserService(userRepository, userService, countsClient);
     }
 
     // --- suspender ---
@@ -363,6 +374,79 @@ class AdminUserServiceTest {
         UUID unknown = UUID.randomUUID();
         assertThatThrownBy(() -> service.export(unknown, null, null)).isInstanceOf(AdminActionForbiddenException.class);
         verify(userRepository, never()).findForAdminExport(any(), any());
+    }
+
+    // --- buscador y detalle (#53/#160) ---
+
+    @Test
+    void buscarSinTextoListaTodoSinEliminadasDeAVeintePorPaginaYLoMasRecientePrimero() {
+        Page<User> expected = new PageImpl<>(List.of(user(Role.USER, AccountStatus.ACTIVE)));
+        when(userRepository.searchForAdmin(any(), any(), any())).thenReturn(expected);
+
+        assertThat(service.search(null, 0)).isSameAs(expected);
+        assertThat(service.search("   ", 0)).isSameAs(expected);
+
+        Pageable firstPage = PageRequest.of(0, 20, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        verify(userRepository, Mockito.times(2)).searchForAdmin(AccountStatus.DELETED, "%", firstPage);
+    }
+
+    @Test
+    void elTextoEsParcialSinMayusculasYEscapaComodines() {
+        when(userRepository.searchForAdmin(any(), any(), any())).thenReturn(Page.empty());
+
+        service.search("  An_A%\\  ", 3);
+
+        verify(userRepository)
+                .searchForAdmin(
+                        eq(AccountStatus.DELETED),
+                        eq("%an\\_a\\%\\\\%"),
+                        Mockito.argThat(pageable -> pageable.getPageNumber() == 3 && pageable.getPageSize() == 20));
+    }
+
+    @Test
+    void paginaNegativaOMasAllaDelTopeYTextoDemasiadoLargoSonInvalidos() {
+        assertThatThrownBy(() -> service.search(null, -1)).isInstanceOf(InvalidAdminSearchException.class);
+        assertThatThrownBy(() -> service.search(null, AdminUserService.MAX_SEARCH_PAGE + 1))
+                .isInstanceOf(InvalidAdminSearchException.class);
+        assertThatThrownBy(() -> service.search("a".repeat(321), 0)).isInstanceOf(InvalidAdminSearchException.class);
+        verify(userRepository, never()).searchForAdmin(any(), any(), any());
+    }
+
+    @Test
+    void elDetalleSumaSeguidoresYPostsDeLosOtrosServicios() {
+        User target = persisted(user(Role.USER, AccountStatus.SUSPENDED));
+        when(countsClient.followersCount(target.getId())).thenReturn(7L);
+        when(countsClient.postsCount(target.getId())).thenReturn(12L);
+
+        AdminUserDetail detail = service.detail(target.getId());
+
+        assertThat(detail.user()).isSameAs(target);
+        assertThat(detail.followersCount()).isEqualTo(7L);
+        assertThat(detail.postsCount()).isEqualTo(12L);
+    }
+
+    @Test
+    void siUnServicioNoRespondeElDetalleLlegaIgualConEseContadorEnNull() {
+        User target = persisted(user(Role.USER, AccountStatus.ACTIVE));
+        when(countsClient.followersCount(target.getId())).thenReturn(null);
+        when(countsClient.postsCount(target.getId())).thenReturn(4L);
+
+        AdminUserDetail detail = service.detail(target.getId());
+
+        assertThat(detail.user()).isSameAs(target);
+        assertThat(detail.followersCount()).isNull();
+        assertThat(detail.postsCount()).isEqualTo(4L);
+    }
+
+    @Test
+    void elDetalleDeUnaCuentaEliminadaOInexistenteEsNoEncontradoSinConsultarContadores() {
+        User deleted = persisted(user(Role.USER, AccountStatus.DELETED));
+        UUID unknown = UUID.randomUUID();
+        when(userRepository.findById(unknown)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.detail(deleted.getId())).isInstanceOf(AdminTargetNotFoundException.class);
+        assertThatThrownBy(() -> service.detail(unknown)).isInstanceOf(AdminTargetNotFoundException.class);
+        Mockito.verifyNoInteractions(countsClient);
     }
 
     private void assertForbiddenSuspension(Role actorRole, Role targetRole) {
