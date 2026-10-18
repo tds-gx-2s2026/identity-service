@@ -3,6 +3,7 @@ package com.udesax.identity_service.controller;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AccountUnderReviewException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.AdminAccountConflictException;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
@@ -88,6 +89,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccountSuspendedException.class)
     ResponseEntity<Map<String, String>> handleAccountSuspended(AccountSuspendedException exception) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Cuenta suspendida"));
+    }
+
+    @ExceptionHandler(AccountUnderReviewException.class)
+    ResponseEntity<Map<String, String>> handleAccountUnderReview(AccountUnderReviewException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("code", "ACCOUNT_UNDER_REVIEW", "error", "Tu cuenta está en revisión"));
     }
 
     @ExceptionHandler(EmailNotVerifiedException.class)

@@ -14,6 +14,7 @@ import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AccountUnderReviewException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
@@ -359,6 +360,28 @@ class AuthServiceTest {
     }
 
     @Test
+    void login_cuentaEnRevision_lanzaAccountUnderReview() {
+        User user = activeVerifiedUser();
+        user.setStatus(AccountStatus.UNDER_REVIEW);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login("ana@udesa.edu.ar", "Password123"))
+                .isInstanceOf(AccountUnderReviewException.class);
+    }
+
+    @Test
+    void adminLogin_cuentaEnRevision_lanzaAccountUnderReview() {
+        User user = activeVerifiedModerator();
+        user.setStatus(AccountStatus.UNDER_REVIEW);
+        arrangeEmail(user);
+        when(passwordEncoder.matches("Password123", "hash-guardado")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Password123"))
+                .isInstanceOf(AccountUnderReviewException.class);
+    }
+
+    @Test
     void adminLogin_cuentaSuspendida_lanzaAccountSuspended() {
         User user = activeVerifiedModerator();
         user.setStatus(AccountStatus.SUSPENDED);
@@ -436,6 +459,20 @@ class AuthServiceTest {
         assertThat(pair.accessToken()).isEqualTo("nuevo-access");
         assertThat(pair.refreshToken()).isEqualTo("nuevo-refresh");
         verify(refreshTokenService).consume("old-refresh");
+    }
+
+    @Test
+    void refresh_usuarioEnRevision_lanzaAccountUnderReview() {
+        User user = activeVerifiedUser();
+        user.setStatus(AccountStatus.UNDER_REVIEW);
+        RefreshTokenContext context = new RefreshTokenContext(user.getId(), UUID.randomUUID());
+        when(refreshTokenService.inspect("old-refresh")).thenReturn(context);
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.refresh("old-refresh"))
+                .isInstanceOf(AccountUnderReviewException.class);
+
+        verify(refreshTokenService, never()).issue(any(User.class), any(UUID.class));
     }
 
     @Test

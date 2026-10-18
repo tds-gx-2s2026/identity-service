@@ -14,6 +14,7 @@ import com.udesax.identity_service.dto.RefreshRequest;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AccountUnderReviewException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidCredentialsException;
@@ -89,6 +90,18 @@ class AuthLoginControllerTest {
                         .content(objectMapper.writeValueAsString(new LoginRequest("ana@udesa.edu.ar", "mala"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("Credenciales inválidas"));
+    }
+
+    @Test
+    void login_cuentaEnRevision_devuelve403ConCodigo() throws Exception {
+        when(authService.login(anyString(), anyString())).thenThrow(new AccountUnderReviewException());
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("ana@udesa.edu.ar", "Password123"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_UNDER_REVIEW"))
+                .andExpect(jsonPath("$.error").value("Tu cuenta está en revisión"));
     }
 
     @Test

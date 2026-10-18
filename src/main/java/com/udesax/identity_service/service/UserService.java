@@ -214,6 +214,21 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    /**
+     * #133: social-service la llama al llegar al umbral de denuncias. Solo una
+     * cuenta ACTIVE pasa a UNDER_REVIEW; changeAccountStatus revoca sus
+     * sesiones y refresh tokens, y el Gateway corta el access token vigente en
+     * el request siguiente (ADR 0003). Una cuenta ya en revision, suspendida o
+     * eliminada queda como esta: es idempotente y no pisa un estado mas fuerte.
+     */
+    @Transactional
+    public void markUnderReview(UUID userId) {
+        User user = userRepository.findByIdForUpdate(userId).orElseThrow(UserNotFoundException::new);
+        if (user.getStatus() == AccountStatus.ACTIVE) {
+            changeAccountStatus(userId, AccountStatus.UNDER_REVIEW);
+        }
+    }
+
     private void requireActive(User user) {
         if (user.getStatus() != AccountStatus.ACTIVE) {
             throw new AccountSuspendedException();

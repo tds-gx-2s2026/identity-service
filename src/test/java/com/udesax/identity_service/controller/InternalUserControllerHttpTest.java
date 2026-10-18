@@ -1,6 +1,8 @@
 package com.udesax.identity_service.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -140,6 +142,47 @@ class InternalUserControllerHttpTest {
         mockMvc.perform(get("/internal/users/{id}/profile", user.getId())
                         .header("X-Internal-Api-Key", "test-internal-key"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void postUnderReviewConCuentaActivaLaPasaARevision() throws Exception {
+        User user = persistedUser(AccountStatus.ACTIVE, null);
+
+        mockMvc.perform(post("/internal/users/{id}/under-review", user.getId())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNoContent());
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus())
+                .isEqualTo(AccountStatus.UNDER_REVIEW);
+        mockMvc.perform(get("/internal/users/{id}", user.getId()).header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"UNDER_REVIEW", "SUSPENDED"})
+    void postUnderReviewEsIdempotenteYNoPisaUnEstadoMasFuerte(AccountStatus status) throws Exception {
+        User user = persistedUser(status, null);
+
+        mockMvc.perform(post("/internal/users/{id}/under-review", user.getId())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNoContent());
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus()).isEqualTo(status);
+    }
+
+    @Test
+    void postUnderReviewConUsuarioInexistente_devuelveNotFound() throws Exception {
+        mockMvc.perform(post("/internal/users/{id}/under-review", UUID.randomUUID())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void postUnderReviewSinApiKey_devuelveUnauthorized() throws Exception {
+        mockMvc.perform(post("/internal/users/{id}/under-review", UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
     }
 
     private User persistedUser(AccountStatus status, Boolean isPrivate) {

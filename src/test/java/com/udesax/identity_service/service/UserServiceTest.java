@@ -52,8 +52,52 @@ class UserServiceTest {
     @Mock
     private VerificationEmailSender verificationEmailSender;
 
+    @Mock
+    private AuthSessionService authSessionService;
+
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
     @InjectMocks
     private UserService userService;
+
+    @Test
+    void markUnderReviewConCuentaActivaLaPasaARevisionYRevocaSesiones() {
+        UUID userId = UUID.randomUUID();
+        User active = user(userId, AccountStatus.ACTIVE);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(active));
+        when(userRepository.save(active)).thenReturn(active);
+
+        userService.markUnderReview(userId);
+
+        assertThat(active.getStatus()).isEqualTo(AccountStatus.UNDER_REVIEW);
+        verify(authSessionService).revokeAllForUser(userId);
+        verify(refreshTokenService).revokeAllForUser(userId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"UNDER_REVIEW", "SUSPENDED", "DELETED"})
+    void markUnderReviewConCuentaNoActivaNoCambiaNada(AccountStatus status) {
+        UUID userId = UUID.randomUUID();
+        User user = user(userId, status);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        userService.markUnderReview(userId);
+
+        assertThat(user.getStatus()).isEqualTo(status);
+        verify(userRepository, never()).save(any());
+        verify(authSessionService, never()).revokeAllForUser(any());
+    }
+
+    @Test
+    void markUnderReviewConUsuarioInexistenteLanzaUserNotFound() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.markUnderReview(userId)).isInstanceOf(UserNotFoundException.class);
+    }
 
     @Test
     void activeUsersPreservaElOrdenSolicitadoYOmitieCuentasNoActivasOInexistentes() {
@@ -82,7 +126,7 @@ class UserServiceTest {
     @ParameterizedTest
     @EnumSource(
             value = AccountStatus.class,
-            names = {"SUSPENDED", "DELETED"})
+            names = {"SUSPENDED", "UNDER_REVIEW", "DELETED"})
     void activeUserConUsuarioNoActivoLanzaAccountSuspended(AccountStatus status) {
         UUID userId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, status)));
