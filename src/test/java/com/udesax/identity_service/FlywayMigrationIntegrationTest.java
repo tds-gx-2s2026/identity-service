@@ -249,7 +249,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(11);
+        assertThat(appliedMigrations).isEqualTo(12);
         assertThat(usersTable).isEqualTo(1);
 
         Integer suspensionColumns = jdbc.queryForObject(

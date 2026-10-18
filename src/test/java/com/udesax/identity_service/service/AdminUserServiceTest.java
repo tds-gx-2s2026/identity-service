@@ -35,11 +35,14 @@ class AdminUserServiceTest {
     @Mock
     UserService userService;
 
+    @Mock
+    AdminAuditService adminAuditService;
+
     AdminUserService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminUserService(userRepository, userService);
+        service = new AdminUserService(userRepository, userService, adminAuditService);
     }
 
     // --- suspender ---
@@ -181,7 +184,7 @@ class AdminUserServiceTest {
 
         service.reactivate(moderator.getId(), target.getId());
 
-        // Hasta que existan los audit logs (#55) es el unico registro del porque.
+        // La cuenta conserva la última suspensión aunque también exista el historial.
         assertThat(target.getSuspensionReason()).isEqualTo("Spam");
         assertThat(target.getSuspendedAt()).isEqualTo(suspendedAt);
         assertThat(target.getSuspendedBy()).isEqualTo(suspendedBy);
