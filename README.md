@@ -657,7 +657,7 @@ relación con el bloqueo entre usuarios de social-service.
   Suspender una cuenta ya suspendida devuelve `409` y conserva el motivo original.
 - `POST /admin/users/{id}/reactivate`: vuelve la cuenta a `ACTIVE`. Conserva el
   motivo, el autor y la fecha de la última suspensión, que una nueva suspensión
-  reemplaza. El historial completo queda para los audit logs (#55). Las sesiones
+  reemplaza. El historial completo queda en los logs de auditoría (#55). Las sesiones
   revocadas no reviven: el usuario tiene que volver a iniciar sesión. Reactivar una
   cuenta que no está suspendida devuelve `409`.
 
@@ -747,6 +747,38 @@ recibe `403` (CA.2). Descarga `usuarios.csv` como adjunto, con `Cache-Control: n
 - Seguridad: toda celda va entre comillas, y la que empieza con `=`, `+`, `-`, `@`, tab
   o CR se prefija con `'` (regla OWASP contra inyección de fórmulas). Por eso los
   handles salen como `'@ana`.
+
+### Logs de auditoría (#55)
+
+Contrato completo y decisiones en
+[`docs/specs/55-logs-de-auditoria.md`](docs/specs/55-logs-de-auditoria.md).
+
+`GET /admin/audit-logs?page=0` es exclusivo de `SUPERADMIN` activo: Spring Security
+restringe la ruta y el servicio vuelve a leer rol y estado del actor en la base.
+Sin sesión devuelve `401`; sin permiso, `403`; si falla la lectura de los logs, `503`.
+
+- `page` es opcional (si falta o viene vacío vale 0), empieza en 0 y admite hasta
+  `99999`, escrito solo con dígitos `0-9`. Cualquier otro valor (signo, espacios,
+  hexadecimal, decimales, letras) o uno mayor devuelve `400`. Cada página tiene hasta
+  20 registros, ordenados por `createdAt` descendente y, ante un empate, por `id`
+  descendente.
+- Devuelve `{ items, page, size, totalElements, totalPages }`. Una página más allá
+  de la última tiene `items` vacío y conserva los totales.
+- Cada ítem incluye `{ id, createdAt, actorId, actorEmail, action, targetUserId,
+  targetUsername, detail }`. `actorEmail` es una copia del email leído de la base
+  al actuar. `targetUsername` es el handle actual, resuelto en una consulta por
+  página; vale `null` si la cuenta no existe o está eliminada.
+- Se registran bloqueo (`BLOQUEO_USUARIO`, con el motivo escapado en `detail`),
+  reactivación (`DESBLOQUEO_USUARIO`), alta de administrador (`ALTA_ADMINISTRADOR`,
+  con el rol en `detail`), regeneración de temporal (`NUEVA_CONTRASENA_TEMPORAL`)
+  y exportación (`EXPORTACION_USUARIOS`, sin cuenta afectada). Los demás detalles
+  son `null`. Nunca se guardan contraseñas ni tokens.
+- La fila se inserta en la misma transacción que la acción. Si falla el registro,
+  se revierte la acción y responde `503`; la exportación no entrega el CSV.
+  Las acciones rechazadas, las lecturas, los logins y el bootstrap no generan logs.
+- El historial vive en `admin_audit_logs` (Flyway V12), sin claves foráneas a
+  `users`. La entidad es inmutable y el repositorio solo inserta y lee. No hay
+  rutas de escritura; Postgres rechaza `UPDATE`, `DELETE` y `TRUNCATE` con triggers.
 
 ### Filtrado de bloqueados en búsqueda
 
