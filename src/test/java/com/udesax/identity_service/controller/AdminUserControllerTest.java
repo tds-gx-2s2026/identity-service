@@ -268,7 +268,8 @@ class AdminUserControllerTest {
         authenticatedAs(Role.MODERATOR);
         User user = target(AccountStatus.SUSPENDED);
         user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
-        when(adminUserService.search("ana", 1)).thenReturn(new PageImpl<>(List.of(user), PageRequest.of(1, 20), 21));
+        when(adminUserService.search(ADMIN_ID, "ana", 1))
+                .thenReturn(new PageImpl<>(List.of(user), PageRequest.of(1, 20), 21));
 
         mvc.perform(get("/admin/users")
                         .param("q", "ana")
@@ -291,7 +292,7 @@ class AdminUserControllerTest {
     @Test
     void sinParametrosBuscaTodoDesdeLaPrimeraPagina() throws Exception {
         authenticatedAs(Role.SUPERADMIN);
-        when(adminUserService.search(null, 0)).thenReturn(Page.empty(PageRequest.of(0, 20)));
+        when(adminUserService.search(ADMIN_ID, null, 0)).thenReturn(Page.empty(PageRequest.of(0, 20)));
 
         mvc.perform(get("/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isOk())
@@ -302,12 +303,14 @@ class AdminUserControllerTest {
     @Test
     void paginaInvalidaDevuelve400() throws Exception {
         authenticatedAs(Role.MODERATOR);
-        when(adminUserService.search(null, -1)).thenThrow(new InvalidAdminSearchException());
+        when(adminUserService.search(ADMIN_ID, null, -1)).thenThrow(new InvalidAdminSearchException());
 
         mvc.perform(get("/admin/users").param("page", "-1").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isBadRequest());
+        // Un parametro con tipo invalido no le devuelve al cliente el mensaje crudo de Java.
         mvc.perform(get("/admin/users").param("page", "dos").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Parámetro inválido: page"));
     }
 
     @Test
@@ -315,7 +318,7 @@ class AdminUserControllerTest {
         authenticatedAs(Role.MODERATOR);
         User user = target(AccountStatus.ACTIVE);
         user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
-        when(adminUserService.detail(TARGET_ID)).thenReturn(new AdminUserDetail(user, 7L, null));
+        when(adminUserService.detail(ADMIN_ID, TARGET_ID)).thenReturn(new AdminUserDetail(user, 7L, null));
 
         mvc.perform(get("/admin/users/{id}", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isOk())
@@ -331,12 +334,13 @@ class AdminUserControllerTest {
     @Test
     void detalleDeCuentaInexistenteDevuelve404YIdInvalido400() throws Exception {
         authenticatedAs(Role.MODERATOR);
-        when(adminUserService.detail(TARGET_ID)).thenThrow(new AdminTargetNotFoundException());
+        when(adminUserService.detail(ADMIN_ID, TARGET_ID)).thenThrow(new AdminTargetNotFoundException());
 
         mvc.perform(get("/admin/users/{id}", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/admin/users/no-es-un-id").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Parámetro inválido: id"));
     }
 
     @Test
@@ -346,7 +350,7 @@ class AdminUserControllerTest {
 
         mvc.perform(get("/admin/users/lookup").param("q", "@ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isOk());
-        verify(adminUserService, never()).detail(any());
+        verify(adminUserService, never()).detail(any(), any());
     }
 
     private ResultActions suspend(String body) throws Exception {

@@ -17,6 +17,7 @@ import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AdminUserCountsClient;
 import com.udesax.identity_service.service.ImageStorage;
 import com.udesax.identity_service.service.SecurityNotificationSender;
+import com.udesax.identity_service.service.UserActivityCounts;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -148,11 +149,24 @@ class AdminUserSearchIntegrationTest {
     }
 
     @Test
+    void unUuidPegadoEnElBuscadorEncuentraEsaCuentaYLaPagina500EsInvalida() throws Exception {
+        User ana = newUser("ana@udesa.edu.ar", "@ana", Role.USER, AccountStatus.ACTIVE);
+        newUser("otra@udesa.edu.ar", "@otra", Role.USER, AccountStatus.ACTIVE);
+        String token = login(moderator);
+
+        String body = search(get("/admin/users").param("q", ana.getId().toString()), token);
+
+        List<String> ids = JsonPath.read(body, "$.items[*].id");
+        assertThat(ids).containsExactly(ana.getId().toString());
+        mvc.perform(get("/admin/users").param("page", "500").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void elDetalleTraeEstadoFechaDeRegistroYContadores() throws Exception {
         User ana = newUser("ana@udesa.edu.ar", "@ana", Role.USER, AccountStatus.SUSPENDED);
         registeredAt(ana, "2026-08-13T15:04:05Z");
-        when(countsClient.followersCount(ana.getId())).thenReturn(7L);
-        when(countsClient.postsCount(ana.getId())).thenReturn(12L);
+        when(countsClient.counts(ana.getId())).thenReturn(new UserActivityCounts(7L, 12L));
 
         String body = search(get("/admin/users/{id}", ana.getId()), login(moderator));
 

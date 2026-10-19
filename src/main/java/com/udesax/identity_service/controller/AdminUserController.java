@@ -34,14 +34,15 @@ public class AdminUserController {
     @GetMapping
     public AdminUserSearchPage search(
             @RequestParam(value = "q", required = false) String query,
-            @RequestParam(value = "page", defaultValue = "0") int page) {
-        return AdminUserSearchPage.from(adminUserService.search(query, page));
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            Authentication authentication) {
+        return AdminUserSearchPage.from(adminUserService.search(actorId(authentication), query, page));
     }
 
     /** Detalle con seguidores y posts (#53/#160). Las rutas literales (lookup, export) tienen prioridad. */
     @GetMapping("/{id}")
-    public AdminUserDetailResponse detail(@PathVariable UUID id) {
-        return AdminUserDetailResponse.from(adminUserService.detail(id));
+    public AdminUserDetailResponse detail(@PathVariable UUID id, Authentication authentication) {
+        return AdminUserDetailResponse.from(adminUserService.detail(actorId(authentication), id));
     }
 
     @GetMapping("/lookup")

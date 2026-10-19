@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -132,16 +133,29 @@ public class AdminUserService {
      * Buscador del Backoffice (#53/#160): texto parcial y sin mayusculas sobre
      * email o handle, todos los roles y estados salvo DELETED, paginas
      * numeradas de 20 con lo registrado mas recientemente primero. Sin texto
-     * lista todo.
+     * lista todo. Un UUID busca esa cuenta por id exacto (D10 de la spec), para
+     * poder pegar un id sacado de un log o de una denuncia.
      */
     @Transactional(readOnly = true)
-    public Page<User> search(String query, int page) {
-        if (page < 0 || page > MAX_SEARCH_PAGE) {
+    public Page<User> search(UUID actorId, String query, int page) {
+        requireAdmin(actorId);
+        // El tope es exclusivo: MAX_SEARCH_PAGE ya seria OFFSET SearchCursor.MAX_OFFSET.
+        if (page < 0 || page >= MAX_SEARCH_PAGE) {
             throw new InvalidAdminSearchException();
         }
+        PageRequest pageRequest = PageRequest.of(page, SEARCH_PAGE_SIZE, NEWEST_FIRST);
+        Optional<UUID> id = query == null ? Optional.empty() : parseUuid(query.trim());
+        if (id.isPresent()) {
+            List<User> match = userRepository
+                    .findById(id.get())
+                    .filter(user -> user.getStatus() != AccountStatus.DELETED)
+                    .map(List::of)
+                    .orElse(List.of());
+            List<User> content = page == 0 ? match : List.of();
+            return new PageImpl<>(content, pageRequest, match.size());
+        }
         String pattern = containsPattern(query, InvalidAdminSearchException::new);
-        return userRepository.searchForAdmin(
-                AccountStatus.DELETED, pattern, PageRequest.of(page, SEARCH_PAGE_SIZE, NEWEST_FIRST));
+        return userRepository.searchForAdmin(AccountStatus.DELETED, pattern, pageRequest);
     }
 
     /**
@@ -150,12 +164,14 @@ public class AdminUserService {
      * base mientras se espera a social y a post. Un contador que no llega viaja
      * en null; el resto del detalle se muestra igual.
      */
-    public AdminUserDetail detail(UUID id) {
+    public AdminUserDetail detail(UUID actorId, UUID id) {
+        requireAdmin(actorId);
         User user = userRepository
                 .findById(id)
                 .filter(candidate -> candidate.getStatus() != AccountStatus.DELETED)
                 .orElseThrow(AdminTargetNotFoundException::new);
-        return new AdminUserDetail(user, countsClient.followersCount(id), countsClient.postsCount(id));
+        UserActivityCounts counts = countsClient.counts(id);
+        return new AdminUserDetail(user, counts.followers(), counts.posts());
     }
 
     private List<AccountStatus> exportStatuses(String status) {
