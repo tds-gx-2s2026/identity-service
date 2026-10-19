@@ -469,8 +469,7 @@ class AuthServiceTest {
         when(refreshTokenService.inspect("old-refresh")).thenReturn(context);
         when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
 
-        assertThatThrownBy(() -> authService.refresh("old-refresh"))
-                .isInstanceOf(AccountUnderReviewException.class);
+        assertThatThrownBy(() -> authService.refresh("old-refresh")).isInstanceOf(AccountUnderReviewException.class);
 
         verify(refreshTokenService, never()).issue(any(User.class), any(UUID.class));
     }

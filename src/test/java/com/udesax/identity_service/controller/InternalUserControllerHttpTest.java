@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.UserRepository;
 import java.time.Instant;
@@ -169,7 +170,25 @@ class InternalUserControllerHttpTest {
                         .header("X-Internal-Api-Key", "test-internal-key"))
                 .andExpect(status().isNoContent());
 
-        assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus()).isEqualTo(status);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus())
+                .isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Role.class,
+            names = {"MODERATOR", "SUPERADMIN"})
+    void postUnderReviewConAdministradorRespondeNoContentSinCambios(Role role) throws Exception {
+        User admin = newUser(AccountStatus.ACTIVE, null);
+        admin.setRole(role);
+        admin = persist(admin);
+
+        mockMvc.perform(post("/internal/users/{id}/under-review", admin.getId())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNoContent());
+
+        assertThat(userRepository.findById(admin.getId()).orElseThrow().getStatus())
+                .isEqualTo(AccountStatus.ACTIVE);
     }
 
     @Test

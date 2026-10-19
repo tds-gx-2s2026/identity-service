@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.EmailVerificationToken;
+import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
@@ -89,6 +90,24 @@ class UserServiceTest {
         assertThat(user.getStatus()).isEqualTo(status);
         verify(userRepository, never()).save(any());
         verify(authSessionService, never()).revokeAllForUser(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Role.class,
+            names = {"MODERATOR", "SUPERADMIN"})
+    void markUnderReviewNoAfectaARolesAdministrativos(Role role) {
+        UUID userId = UUID.randomUUID();
+        User admin = user(userId, AccountStatus.ACTIVE);
+        admin.setRole(role);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(admin));
+
+        userService.markUnderReview(userId);
+
+        assertThat(admin.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        verify(userRepository, never()).save(any());
+        verify(authSessionService, never()).revokeAllForUser(any());
+        verify(refreshTokenService, never()).revokeAllForUser(any());
     }
 
     @Test
