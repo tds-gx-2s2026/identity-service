@@ -20,7 +20,7 @@ public class AdminAuditController {
 
     private final AdminAuditService adminAuditService;
 
-    @GetMapping
+    @GetMapping({"", "/"})
     public ResponseEntity<AdminAuditPage> list(
             @RequestParam(defaultValue = "0") @Pattern(regexp = "[0-9]+") @DecimalMax("99999") String page,
             Authentication authentication) {

@@ -13,6 +13,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.Immutable;
 
 @Entity
@@ -26,7 +27,8 @@ public class AdminAuditLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Generated
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
 
     @Column(name = "actor_id", nullable = false, updatable = false)
@@ -45,14 +47,7 @@ public class AdminAuditLog {
     @Column(columnDefinition = "TEXT", updatable = false)
     private String detail;
 
-    public AdminAuditLog(
-            Instant createdAt,
-            UUID actorId,
-            String actorEmail,
-            AdminAuditAction action,
-            UUID targetUserId,
-            String detail) {
-        this.createdAt = createdAt;
+    public AdminAuditLog(UUID actorId, String actorEmail, AdminAuditAction action, UUID targetUserId, String detail) {
         this.actorId = actorId;
         this.actorEmail = actorEmail;
         this.action = action;

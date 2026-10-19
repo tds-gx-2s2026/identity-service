@@ -3,11 +3,16 @@ package com.udesax.identity_service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -15,6 +20,7 @@ import com.udesax.identity_service.dto.AdminAuditItem;
 import com.udesax.identity_service.dto.AdminAuditPage;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.AdminAuditAction;
+import com.udesax.identity_service.entity.AdminAuditLog;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.repository.AdminAuditRepository;
@@ -22,8 +28,10 @@ import com.udesax.identity_service.repository.AuthSessionRepository;
 import com.udesax.identity_service.repository.EmailVerificationTokenRepository;
 import com.udesax.identity_service.repository.RefreshTokenRepository;
 import com.udesax.identity_service.repository.UserRepository;
+import com.udesax.identity_service.service.AdminAuditService;
 import com.udesax.identity_service.service.ImageStorage;
 import com.udesax.identity_service.service.SecurityNotificationSender;
+import com.udesax.identity_service.service.UserCsvExporter;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -54,6 +63,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("integration")
@@ -92,8 +103,17 @@ class AdminAuditIntegrationTest {
     @Autowired
     PasswordEncoder passwordEncoder;
 
+    @Autowired
+    AdminAuditService auditService;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
     @MockitoSpyBean
     AdminAuditRepository auditRepository;
+
+    @MockitoSpyBean
+    UserCsvExporter userCsvExporter;
 
     @MockitoBean
     SecurityNotificationSender notificationSender;
@@ -116,6 +136,59 @@ class AdminAuditIntegrationTest {
     @AfterEach
     void tearDown() {
         clearUsers();
+    }
+
+    @Test
+    void recordUsaLaHoraDePostgresYLaRecuperaEnLaEntidad() {
+        Instant databaseNow = new TransactionTemplate(transactionManager).execute(status -> {
+            Instant now = jdbc.queryForObject("SELECT now()", java.sql.Timestamp.class)
+                    .toInstant();
+            auditService.record(superadmin, AdminAuditAction.EXPORTACION_USUARIOS, null, null);
+            return now;
+        });
+
+        ArgumentCaptor<AdminAuditLog> captor = ArgumentCaptor.forClass(AdminAuditLog.class);
+        verify(auditRepository).insert(captor.capture());
+        assertThat(captor.getValue().getCreatedAt()).isEqualTo(databaseNow);
+        assertThat(jdbc.queryForObject(
+                                "SELECT created_at FROM admin_audit_logs WHERE actor_id = ?",
+                                java.sql.Timestamp.class,
+                                superadmin.getId())
+                        .toInstant())
+                .isEqualTo(databaseNow);
+    }
+
+    @Test
+    void superadminConsultaConBarraFinalConLaMismaRespuesta() throws Exception {
+        insert(superadmin.getId(), student.getId(), Instant.now());
+        String token = login(superadmin);
+        String body = perform(get("/admin/audit-logs").param("page", "0"), token)
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        perform(get("/admin/audit-logs/").param("page", "0"), token)
+                .andExpect(status().isOk())
+                .andExpect(content().json(body))
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20));
+    }
+
+    @Test
+    void moderadorNoPuedeConsultarConBarraFinal() throws Exception {
+        perform(get("/admin/audit-logs/").param("page", "0"), login(moderator)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void createdAtSeSerializaEnIso8601UtcConZ() throws Exception {
+        insert(superadmin.getId(), student.getId(), Instant.now());
+
+        perform(get("/admin/audit-logs").param("page", "0"), login(superadmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].createdAt")
+                        .value(matchesPattern("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$")));
     }
 
     @Test
@@ -202,8 +275,12 @@ class AdminAuditIntegrationTest {
     void moderadorBloqueaYDesbloqueaConSuIdentidadEnAmbosRegistros() throws Exception {
         String token = login(moderator);
 
-        perform(post("/admin/users/{id}/suspend", student.getId()).content("{\"reason\":\"  <b>Spam</b>  \"}"), token)
-                .andExpect(status().isOk());
+        perform(
+                        post("/admin/users/{id}/suspend", student.getId())
+                                .content("{\"reason\":\"  Publicación <b>spam</b>  \"}"),
+                        token)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.suspensionReason").value("Publicación &lt;b&gt;spam&lt;/b&gt;"));
         perform(post("/admin/users/{id}/reactivate", student.getId()), token).andExpect(status().isOk());
 
         List<AdminAuditItem> entries = ownEntries(login(superadmin), moderator.getId());
@@ -212,12 +289,28 @@ class AdminAuditIntegrationTest {
                 .extracting(AdminAuditItem::action, AdminAuditItem::detail)
                 .containsExactlyInAnyOrder(
                         tuple(AdminAuditAction.DESBLOQUEO_USUARIO, null),
-                        tuple(AdminAuditAction.BLOQUEO_USUARIO, "&lt;b&gt;Spam&lt;/b&gt;"));
+                        tuple(AdminAuditAction.BLOQUEO_USUARIO, "Publicación &lt;b&gt;spam&lt;/b&gt;"));
+        assertThat(userRepository.findById(student.getId()).orElseThrow().getSuspensionReason())
+                .isEqualTo("Publicación &lt;b&gt;spam&lt;/b&gt;");
         assertThat(entries).allSatisfy(entry -> {
             assertThat(entry.actorId()).isEqualTo(moderator.getId());
             assertThat(entry.actorEmail()).isEqualTo(moderator.getEmail());
             assertThat(entry.targetUserId()).isEqualTo(student.getId());
         });
+    }
+
+    @Test
+    void siFallaLaGeneracionDelCsvRespondeErrorYNoQuedaLog() throws Exception {
+        String token = login(superadmin);
+        doThrow(new IllegalStateException("No se pudo generar el CSV"))
+                .when(userCsvExporter)
+                .export(any());
+
+        perform(get("/admin/users/export"), token)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("No se pudo generar el CSV"));
+
+        assertThat(count(superadmin.getId())).isZero();
     }
 
     @Test

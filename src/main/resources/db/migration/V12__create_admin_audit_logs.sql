@@ -1,6 +1,6 @@
 CREATE TABLE admin_audit_logs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     actor_id UUID NOT NULL,
     actor_email VARCHAR(320) NOT NULL,
     action VARCHAR(64) NOT NULL,

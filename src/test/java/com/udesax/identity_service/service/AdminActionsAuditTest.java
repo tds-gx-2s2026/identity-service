@@ -3,6 +3,7 @@ package com.udesax.identity_service.service;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.repository.UserRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,9 @@ class AdminActionsAuditTest {
 
     @Mock
     AdminAuditService auditService;
+
+    @Mock
+    UserCsvExporter userCsvExporter;
 
     @InjectMocks
     AdminUserService service;
@@ -109,12 +114,27 @@ class AdminActionsAuditTest {
     }
 
     @Test
-    void exportarAuditaSinCuentaAfectadaNiDetalle() {
+    void exportarGeneraElCsvAntesDeAuditarSinCuentaAfectadaNiDetalle() {
         User actor = actor();
+        List<User> users = List.of(new User());
+        when(userRepository.findForAdminExport(any(), any())).thenReturn(users);
 
         service.export(actor.getId(), null, null);
 
-        verify(auditService).record(actor, AdminAuditAction.EXPORTACION_USUARIOS, null, null);
+        var order = inOrder(userCsvExporter, auditService);
+        order.verify(userCsvExporter).export(users);
+        order.verify(auditService).record(actor, AdminAuditAction.EXPORTACION_USUARIOS, null, null);
+    }
+
+    @Test
+    void exportarNoRegistraSiFallaLaGeneracionDelCsv() {
+        User actor = actor();
+        var failure = new IllegalStateException("No se pudo generar el CSV");
+        when(userCsvExporter.export(any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.export(actor.getId(), null, null)).isSameAs(failure);
+
+        verifyNoInteractions(auditService);
     }
 
     @Test

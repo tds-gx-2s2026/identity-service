@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.AdminAuditAction;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
@@ -38,11 +39,14 @@ class AdminUserServiceTest {
     @Mock
     AdminAuditService adminAuditService;
 
+    @Mock
+    UserCsvExporter userCsvExporter;
+
     AdminUserService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminUserService(userRepository, userService, adminAuditService);
+        service = new AdminUserService(userRepository, userService, adminAuditService, userCsvExporter);
     }
 
     // --- suspender ---
@@ -66,9 +70,15 @@ class AdminUserServiceTest {
         User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
         User target = lockable(user(Role.USER, AccountStatus.ACTIVE));
 
-        service.suspend(moderator.getId(), target.getId(), "  <b>insultos</b>  ");
+        service.suspend(moderator.getId(), target.getId(), "  Publicación <b>spam</b>  ");
 
-        assertThat(target.getSuspensionReason()).isEqualTo("&lt;b&gt;insultos&lt;/b&gt;");
+        assertThat(target.getSuspensionReason()).isEqualTo("Publicación &lt;b&gt;spam&lt;/b&gt;");
+        verify(adminAuditService)
+                .record(
+                        moderator,
+                        AdminAuditAction.BLOQUEO_USUARIO,
+                        target.getId(),
+                        "Publicación &lt;b&gt;spam&lt;/b&gt;");
     }
 
     @Test
@@ -309,9 +319,11 @@ class AdminUserServiceTest {
         List<User> expected = List.of(user(Role.USER, AccountStatus.ACTIVE));
         when(userRepository.findForAdminExport(List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%"))
                 .thenReturn(expected);
+        byte[] csv = new byte[] {1, 2, 3};
+        when(userCsvExporter.export(expected)).thenReturn(csv);
 
-        assertThat(service.export(superadmin.getId(), null, null)).isSameAs(expected);
-        assertThat(service.export(superadmin.getId(), "   ", "  ")).isSameAs(expected);
+        assertThat(service.export(superadmin.getId(), null, null)).isSameAs(csv);
+        assertThat(service.export(superadmin.getId(), "   ", "  ")).isSameAs(csv);
     }
 
     @Test

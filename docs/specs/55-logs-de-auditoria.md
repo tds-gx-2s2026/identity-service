@@ -51,7 +51,7 @@ Migración `V12__create_admin_audit_logs.sql` (`V11` es la migración Java `rest
 | Columna | Tipo | Notas |
 |---|---|---|
 | `id` | `BIGINT GENERATED ALWAYS AS IDENTITY`, PK | Crece con cada registro; desempata el orden (D7) |
-| `created_at` | `TIMESTAMP WITH TIME ZONE NOT NULL` | Hora de identity al registrar la acción, nunca un valor del cliente |
+| `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT now()` | Hora de Postgres, generada por la base al insertar; nunca un valor de la JVM ni del cliente |
 | `actor_id` | `UUID NOT NULL` | Sin FK, como `suspended_by`: las cuentas se borran con soft-delete y es un puntero de auditoría |
 | `actor_email` | `VARCHAR(320) NOT NULL` | Copia del email del actor al momento de la acción (CA.1) |
 | `action` | `VARCHAR(64) NOT NULL` | Uno de los códigos de §5 |
@@ -84,8 +84,9 @@ Reglas:
   validar rol y estado, no del JWT.
 - Se registra solo cuando la acción termina bien: un `403`, `404`, `409` o `400` no deja log.
 - Nunca se guarda una contraseña, temporal o no, ni ningún token.
-- `export` hoy es `@Transactional(readOnly = true)`. Para escribir el log pasa a una transacción
-  de escritura. Si el registro falla, responde `503` y no entrega el CSV.
+- `export` usa una transacción de escritura: lee los usuarios y genera el CSV antes de registrar
+  el log, todo dentro del servicio. Si falla la generación, responde un error y no queda log.
+  Si el registro falla, responde `503` y no entrega el CSV.
 - El registro va en un componente propio (por ejemplo `AdminAuditService`), al que llaman los
   servicios de admin dentro de su transacción. Esos servicios no capturan errores del log ni abren
   una transacción aparte (`REQUIRES_NEW`).
@@ -95,6 +96,8 @@ Reglas:
 ## 6. Contrato HTTP (identity-service)
 
 ### `GET /admin/audit-logs?page=0`
+
+También responde `GET /admin/audit-logs/?page=0`, con la misma respuesta y permisos.
 
 Exige un actor `SUPERADMIN` y `ACTIVE`, leído de la base. `SecurityConfig` restringe
 `/admin/audit-logs` y `/admin/audit-logs/**` a `SUPERADMIN` antes del comodín `/admin/**`.

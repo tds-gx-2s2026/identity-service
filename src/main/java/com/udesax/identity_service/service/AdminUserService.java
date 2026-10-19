@@ -41,6 +41,7 @@ public class AdminUserService {
     private final UserRepository userRepository;
     private final UserService userService;
     private final AdminAuditService adminAuditService;
+    private final UserCsvExporter userCsvExporter;
 
     @Transactional
     public User suspend(UUID actorId, UUID targetId, String reason) {
@@ -55,7 +56,7 @@ public class AdminUserService {
             throw new AccountStatusConflictException("La cuenta ya está suspendida");
         }
 
-        target.setSuspensionReason(HtmlUtils.htmlEscape(reason.trim()));
+        target.setSuspensionReason(HtmlUtils.htmlEscape(reason.trim(), "UTF-8"));
         target.setSuspendedAt(Instant.now());
         target.setSuspendedBy(actorId);
         // changeAccountStatus revoca todas las sesiones y refresh tokens: con eso
@@ -102,7 +103,7 @@ public class AdminUserService {
      * borrar su informacion (E.1 H4).
      */
     @Transactional
-    public List<User> export(UUID actorId, String query, String status) {
+    public byte[] export(UUID actorId, String query, String status) {
         // Rol y estado actuales del actor, no los del JWT: falla cerrado.
         User actor = userRepository
                 .findById(actorId)
@@ -110,8 +111,9 @@ public class AdminUserService {
                 .filter(user -> user.getRole() == Role.SUPERADMIN)
                 .orElseThrow(() -> new AdminActionForbiddenException("La exportación es exclusiva de superadmin"));
         List<User> users = userRepository.findForAdminExport(exportStatuses(status), exportPattern(query));
+        byte[] csv = userCsvExporter.export(users);
         adminAuditService.record(actor, AdminAuditAction.EXPORTACION_USUARIOS, null, null);
-        return users;
+        return csv;
     }
 
     private List<AccountStatus> exportStatuses(String status) {

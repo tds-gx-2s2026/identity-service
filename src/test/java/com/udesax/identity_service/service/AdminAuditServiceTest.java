@@ -2,7 +2,6 @@ package com.udesax.identity_service.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -18,7 +17,6 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.repository.AdminAuditRepository;
 import com.udesax.identity_service.repository.UserRepository;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +34,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class AdminAuditServiceTest {
@@ -54,7 +53,7 @@ class AdminAuditServiceTest {
     }
 
     @Test
-    void registraActorEmailAccionDestinoDetalleYHoraDelServicio() {
+    void registraActorEmailAccionDestinoYDetalleSinFijarHora() {
         User actor = new User();
         actor.setId(UUID.randomUUID());
         actor.setEmail("moderadora@udesa.edu.ar");
@@ -71,7 +70,7 @@ class AdminAuditServiceTest {
         assertThat(entry.getAction()).isEqualTo(AdminAuditAction.BLOQUEO_USUARIO);
         assertThat(entry.getTargetUserId()).isEqualTo(target);
         assertThat(entry.getDetail()).isEqualTo("&lt;b&gt;Spam&lt;/b&gt;");
-        assertThat(entry.getCreatedAt()).isCloseTo(Instant.now(), within(Duration.ofSeconds(5)));
+        assertThat(entry.getCreatedAt()).isNull();
     }
 
     @Test
@@ -188,12 +187,9 @@ class AdminAuditServiceTest {
     }
 
     private AdminAuditLog entry(User actor, UUID target) {
-        return new AdminAuditLog(
-                Instant.parse("2026-10-17T18:00:00Z"),
-                actor.getId(),
-                actor.getEmail(),
-                AdminAuditAction.BLOQUEO_USUARIO,
-                target,
-                "&lt;b&gt;Spam&lt;/b&gt;");
+        AdminAuditLog entry = new AdminAuditLog(
+                actor.getId(), actor.getEmail(), AdminAuditAction.BLOQUEO_USUARIO, target, "&lt;b&gt;Spam&lt;/b&gt;");
+        ReflectionTestUtils.setField(entry, "createdAt", Instant.parse("2026-10-17T18:00:00Z"));
+        return entry;
     }
 }

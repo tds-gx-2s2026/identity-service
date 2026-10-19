@@ -10,7 +10,6 @@ import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.repository.AdminAuditRepository;
 import com.udesax.identity_service.repository.UserRepository;
-import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -35,8 +34,7 @@ public class AdminAuditService {
     // Se suma a la transacción de la acción; nunca registra por separado.
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(User actor, AdminAuditAction action, UUID targetUserId, String detail) {
-        auditRepository.insert(
-                new AdminAuditLog(Instant.now(), actor.getId(), actor.getEmail(), action, targetUserId, detail));
+        auditRepository.insert(new AdminAuditLog(actor.getId(), actor.getEmail(), action, targetUserId, detail));
     }
 
     @Transactional(readOnly = true)
