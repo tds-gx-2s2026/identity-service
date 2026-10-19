@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,6 +31,28 @@ public class InternalUserController {
     @GetMapping("/{id}/profile")
     public ResponseEntity<PublicProfileResponse> profile(@PathVariable UUID id) {
         return activeUserProjection(id, PublicProfileResponse::from);
+    }
+
+    /** #133: social-service pone la cuenta en revision al cumplirse el umbral de denuncias. */
+    @PostMapping("/{id}/under-review")
+    public ResponseEntity<Void> markUnderReview(@PathVariable UUID id) {
+        try {
+            userService.markUnderReview(id);
+        } catch (UserNotFoundException notFound) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    /** #56: social-service saca la cuenta de revision al resolver su caso de denuncias. */
+    @PostMapping("/{id}/review-cleared")
+    public ResponseEntity<Void> clearReview(@PathVariable UUID id) {
+        try {
+            userService.clearReview(id);
+        } catch (UserNotFoundException notFound) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.noContent().build();
     }
 
     private <T> ResponseEntity<T> activeUserProjection(UUID id, Function<User, T> projection) {

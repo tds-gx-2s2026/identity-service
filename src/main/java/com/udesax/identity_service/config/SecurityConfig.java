@@ -58,6 +58,9 @@ public class SecurityConfig {
                         // La gestion de administradores (#50) es exclusiva de SUPERADMIN: va antes del comodin.
                         .requestMatchers("/admin/admins", "/admin/admins/**")
                         .hasRole("SUPERADMIN")
+                        // Solo SUPERADMIN puede consultar el historial de acciones administrativas.
+                        .requestMatchers("/admin/audit-logs", "/admin/audit-logs/**")
+                        .hasRole("SUPERADMIN")
                         .requestMatchers("/admin/**")
                         .hasAnyRole("MODERATOR", "SUPERADMIN")
                         .anyRequest()

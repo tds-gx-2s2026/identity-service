@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.AdminAuditAction;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
@@ -44,13 +45,19 @@ class AdminUserServiceTest {
     UserService userService;
 
     @Mock
+    AdminAuditService adminAuditService;
+
+    @Mock
+    UserCsvExporter userCsvExporter;
+
+    @Mock
     AdminUserCountsClient countsClient;
 
     AdminUserService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminUserService(userRepository, userService, countsClient);
+        service = new AdminUserService(userRepository, userService, adminAuditService, userCsvExporter, countsClient);
     }
 
     // --- suspender ---
@@ -74,9 +81,15 @@ class AdminUserServiceTest {
         User moderator = persisted(user(Role.MODERATOR, AccountStatus.ACTIVE));
         User target = lockable(user(Role.USER, AccountStatus.ACTIVE));
 
-        service.suspend(moderator.getId(), target.getId(), "  <b>insultos</b>  ");
+        service.suspend(moderator.getId(), target.getId(), "  Publicación <b>spam</b>  ");
 
-        assertThat(target.getSuspensionReason()).isEqualTo("&lt;b&gt;insultos&lt;/b&gt;");
+        assertThat(target.getSuspensionReason()).isEqualTo("Publicación &lt;b&gt;spam&lt;/b&gt;");
+        verify(adminAuditService)
+                .record(
+                        moderator,
+                        AdminAuditAction.BLOQUEO_USUARIO,
+                        target.getId(),
+                        "Publicación &lt;b&gt;spam&lt;/b&gt;");
     }
 
     @Test
@@ -192,7 +205,7 @@ class AdminUserServiceTest {
 
         service.reactivate(moderator.getId(), target.getId());
 
-        // Hasta que existan los audit logs (#55) es el unico registro del porque.
+        // La cuenta conserva la última suspensión aunque también exista el historial.
         assertThat(target.getSuspensionReason()).isEqualTo("Spam");
         assertThat(target.getSuspendedAt()).isEqualTo(suspendedAt);
         assertThat(target.getSuspendedBy()).isEqualTo(suspendedBy);
@@ -312,14 +325,17 @@ class AdminUserServiceTest {
     // --- exportacion CSV (#169) ---
 
     @Test
-    void superadminExportaCuentasActivasYSuspendidasSinFiltro() {
+    void superadminExportaTodasLasCuentasNoEliminadasSinFiltro() {
         User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
         List<User> expected = List.of(user(Role.USER, AccountStatus.ACTIVE));
-        when(userRepository.findForAdminExport(List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%"))
+        when(userRepository.findForAdminExport(
+                        List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED, AccountStatus.UNDER_REVIEW), "%"))
                 .thenReturn(expected);
+        byte[] csv = new byte[] {1, 2, 3};
+        when(userCsvExporter.export(expected)).thenReturn(csv);
 
-        assertThat(service.export(superadmin.getId(), null, null)).isSameAs(expected);
-        assertThat(service.export(superadmin.getId(), "   ", "  ")).isSameAs(expected);
+        assertThat(service.export(superadmin.getId(), null, null)).isSameAs(csv);
+        assertThat(service.export(superadmin.getId(), "   ", "  ")).isSameAs(csv);
     }
 
     @Test
@@ -329,7 +345,9 @@ class AdminUserServiceTest {
         service.export(superadmin.getId(), "  An_A%\\  ", null);
 
         verify(userRepository)
-                .findForAdminExport(List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%an\\_a\\%\\\\%");
+                .findForAdminExport(
+                        List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED, AccountStatus.UNDER_REVIEW),
+                        "%an\\_a\\%\\\\%");
     }
 
     @Test
@@ -339,6 +357,15 @@ class AdminUserServiceTest {
         service.export(superadmin.getId(), null, "suspended");
 
         verify(userRepository).findForAdminExport(List.of(AccountStatus.SUSPENDED), "%");
+    }
+
+    @Test
+    void elFiltroDeEstadoAceptaUnderReview() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+
+        service.export(superadmin.getId(), null, "under_review");
+
+        verify(userRepository).findForAdminExport(List.of(AccountStatus.UNDER_REVIEW), "%");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.AdminAuditAction;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountStatusConflictException;
@@ -38,7 +39,7 @@ import org.springframework.web.util.HtmlUtils;
 public class AdminUserService {
 
     private static final List<AccountStatus> EXPORTABLE_STATUSES =
-            List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED);
+            List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED, AccountStatus.UNDER_REVIEW);
     // Largo maximo de un email (columna users.email).
     private static final int MAX_QUERY_LENGTH = 320;
     private static final int SEARCH_PAGE_SIZE = 20;
@@ -49,6 +50,8 @@ public class AdminUserService {
 
     private final UserRepository userRepository;
     private final UserService userService;
+    private final AdminAuditService adminAuditService;
+    private final UserCsvExporter userCsvExporter;
     private final AdminUserCountsClient countsClient;
 
     @Transactional
@@ -57,33 +60,35 @@ public class AdminUserService {
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("El motivo del bloqueo es obligatorio");
         }
-        User target = manageableTarget(actorId, targetId);
+        User actor = requireAdmin(actorId);
+        User target = manageableTarget(actor, targetId);
         if (target.getStatus() == AccountStatus.SUSPENDED) {
             // No se pisa el motivo ni el autor de la suspension vigente.
             throw new AccountStatusConflictException("La cuenta ya está suspendida");
         }
 
-        target.setSuspensionReason(HtmlUtils.htmlEscape(reason.trim()));
+        target.setSuspensionReason(HtmlUtils.htmlEscape(reason.trim(), "UTF-8"));
         target.setSuspendedAt(Instant.now());
         target.setSuspendedBy(actorId);
         // changeAccountStatus revoca todas las sesiones y refresh tokens: con eso
         // el access token vigente deja de validar en el request siguiente (CA.2).
         userService.changeAccountStatus(targetId, AccountStatus.SUSPENDED);
+        adminAuditService.record(actor, AdminAuditAction.BLOQUEO_USUARIO, targetId, target.getSuspensionReason());
         return target;
     }
 
     @Transactional
     public User reactivate(UUID actorId, UUID targetId) {
-        User target = manageableTarget(actorId, targetId);
+        User actor = requireAdmin(actorId);
+        User target = manageableTarget(actor, targetId);
         if (target.getStatus() != AccountStatus.SUSPENDED) {
             throw new AccountStatusConflictException("La cuenta no está suspendida");
         }
 
-        // Se conservan motivo, autor y fecha de la ultima suspension: hasta que
-        // existan los audit logs (#55) son el unico registro del porque. Una
-        // nueva suspension los reemplaza.
+        // Se conservan los datos de la última suspensión; el historial queda en auditoría.
         // Las sesiones revocadas al suspender no reviven: el usuario vuelve a loguearse.
         userService.changeAccountStatus(targetId, AccountStatus.ACTIVE);
+        adminAuditService.record(actor, AdminAuditAction.DESBLOQUEO_USUARIO, targetId, null);
         return target;
     }
 
@@ -104,20 +109,23 @@ public class AdminUserService {
 
     /**
      * Exportacion CSV (#57/#169), exclusiva de SUPERADMIN. Filtro opcional por
-     * texto (parcial, sin mayusculas, sobre email o handle) y por estado ACTIVE
-     * o SUSPENDED. Las cuentas eliminadas nunca se exportan: el usuario pidio
+     * texto (parcial, sin mayusculas, sobre email o handle) y por estado ACTIVE,
+     * SUSPENDED o UNDER_REVIEW. Las cuentas eliminadas nunca se exportan: el usuario pidio
      * borrar su informacion (E.1 H4).
      */
-    @Transactional(readOnly = true)
-    public List<User> export(UUID actorId, String query, String status) {
+    @Transactional
+    public byte[] export(UUID actorId, String query, String status) {
         // Rol y estado actuales del actor, no los del JWT: falla cerrado.
-        userRepository
+        User actor = userRepository
                 .findById(actorId)
                 .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
                 .filter(user -> user.getRole() == Role.SUPERADMIN)
                 .orElseThrow(() -> new AdminActionForbiddenException("La exportación es exclusiva de superadmin"));
-        return userRepository.findForAdminExport(
+        List<User> users = userRepository.findForAdminExport(
                 exportStatuses(status), containsPattern(query, InvalidAdminExportFilterException::new));
+        byte[] csv = userCsvExporter.export(users);
+        adminAuditService.record(actor, AdminAuditAction.EXPORTACION_USUARIOS, null, null);
+        return csv;
     }
 
     /**
@@ -194,13 +202,17 @@ public class AdminUserService {
         }
     }
 
-    private User manageableTarget(UUID actorId, UUID targetId) {
+    private User requireAdmin(UUID actorId) {
         // Rol y estado actuales del actor, no los del JWT: falla cerrado si cambiaron.
-        User actor = userRepository
+        return userRepository
                 .findById(actorId)
                 .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
                 .filter(user -> user.getRole() != Role.USER)
                 .orElseThrow(() -> new AdminActionForbiddenException("Se requiere rol administrativo"));
+    }
+
+    private User manageableTarget(User actor, UUID targetId) {
+        UUID actorId = actor.getId();
         if (actorId.equals(targetId)) {
             throw new AdminActionForbiddenException("No podés cambiar el estado de tu propia cuenta");
         }

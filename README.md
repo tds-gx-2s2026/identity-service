@@ -199,6 +199,32 @@ semántica aplica a `GET /internal/users/{id}/profile`. Este mapeo es específic
 de estas proyecciones internas: no cambia cómo el resto de los endpoints de
 Identity representa esas condiciones.
 
+### Cuenta en revisión (#133)
+
+```text
+POST /internal/users/{id}/under-review
+```
+
+Social-service la llama cuando un usuario acumula denuncias de cinco cuentas
+distintas. Pasa una cuenta `ACTIVE` con rol `USER` al estado `UNDER_REVIEW` y
+revoca todas sus sesiones y refresh tokens, así que el access token vigente deja
+de validar en el request siguiente. Responde `204` sin body y es idempotente: una
+cuenta ya en revisión, suspendida o eliminada queda como está, y una cuenta
+`MODERATOR` o `SUPERADMIN` tampoco cambia (sus denuncias quedan en social-service
+para el backoffice). Un usuario inexistente responde `404`. Mientras dure la
+revisión la cuenta no puede iniciar sesión ni renovar la sesión, y las proyecciones
+internas la tratan como no activa (`404`).
+
+```text
+POST /internal/users/{id}/review-cleared
+```
+
+Social-service la llama al resolver un caso de denuncias (#56). Pasa una cuenta
+`UNDER_REVIEW` a `ACTIVE`; una cuenta en cualquier otro estado, incluida
+`DELETED`, queda como está. Responde `204` sin body, un usuario inexistente
+responde `404` y social-service trata ambos como éxito. Las sesiones revocadas al
+entrar en revisión no reviven: el usuario tiene que iniciar sesión de nuevo.
+
 Todas las rutas `/internal/**` requieren el header `X-Internal-Api-Key` con el
 valor configurado en `INTERNAL_API_KEY`. Si la variable falta, está vacía o el
 header no coincide, Identity responde `401`; nunca acepta un Bearer de usuario
@@ -503,6 +529,10 @@ Una cuenta eliminada (`DELETE /users/me`) se trata como inexistente: `/auth/logi
 contraseña (no cuenta intentos), `/auth/refresh` responde `401` como cualquier refresh
 revocado, y `/auth/forgot-password` y `/auth/resend-verification` no le mandan mail.
 `403 "Cuenta suspendida"` queda solo para cuentas suspendidas.
+Una cuenta en revisión por denuncias (`UNDER_REVIEW`, ver "Cuenta en revisión") recibe,
+tras la contraseña correcta, `403` con `code: "ACCOUNT_UNDER_REVIEW"` y
+`error: "Tu cuenta está en revisión"` en `/auth/login`, `/auth/admin/login` y
+`/auth/refresh`.
 
 ### Verificación de email
 
@@ -657,7 +687,7 @@ relación con el bloqueo entre usuarios de social-service.
   Suspender una cuenta ya suspendida devuelve `409` y conserva el motivo original.
 - `POST /admin/users/{id}/reactivate`: vuelve la cuenta a `ACTIVE`. Conserva el
   motivo, el autor y la fecha de la última suspensión, que una nueva suspensión
-  reemplaza. El historial completo queda para los audit logs (#55). Las sesiones
+  reemplaza. El historial completo queda en los logs de auditoría (#55). Las sesiones
   revocadas no reviven: el usuario tiene que volver a iniciar sesión. Reactivar una
   cuenta que no está suspendida devuelve `409`.
 
@@ -757,9 +787,9 @@ recibe `403` (CA.2). Descarga `usuarios.csv` como adjunto, con `Cache-Control: n
 
 - `q` (opcional): texto parcial, sin distinguir mayúsculas, sobre email o handle. Los
   caracteres `%` y `_` se toman literales. Más de 320 caracteres devuelve `400`.
-- `status` (opcional): `ACTIVE` o `SUSPENDED`. Sin `status` se exportan ambos. Las
-  cuentas eliminadas nunca se exportan, porque el usuario pidió borrar su información
-  (E.1 H4), y `status=DELETED` devuelve `400`.
+- `status` (opcional): `ACTIVE`, `SUSPENDED` o `UNDER_REVIEW`. Sin `status` se exportan
+  los tres. Las cuentas eliminadas nunca se exportan, porque el usuario pidió borrar su
+  información (E.1 H4), y `status=DELETED` devuelve `400`.
 - Formato: RFC 4180 en UTF-8 con BOM (para que Excel muestre bien los acentos), fin de
   línea CRLF y columnas `ID`, `Handle`, `Email`, `Estado` y `Fecha de Registro` (CA.1).
   El estado usa los valores de la API y la fecha es ISO-8601 en UTC. Filas en orden de
@@ -767,6 +797,43 @@ recibe `403` (CA.2). Descarga `usuarios.csv` como adjunto, con `Cache-Control: n
 - Seguridad: toda celda va entre comillas, y la que empieza con `=`, `+`, `-`, `@`, tab
   o CR se prefija con `'` (regla OWASP contra inyección de fórmulas). Por eso los
   handles salen como `'@ana`.
+
+### Logs de auditoría (#55)
+
+Contrato completo y decisiones en
+[`docs/specs/55-logs-de-auditoria.md`](docs/specs/55-logs-de-auditoria.md).
+
+`GET /admin/audit-logs?page=0` y `/admin/audit-logs/?page=0` son exclusivos de
+`SUPERADMIN` activo: Spring Security restringe la ruta y el servicio vuelve a leer
+rol y estado del actor en la base.
+Sin sesión devuelve `401`; sin permiso, `403`; si falla la lectura de los logs, `503`.
+
+- `page` es opcional (si falta o viene vacío vale 0), empieza en 0 y admite hasta
+  `99999`, escrito solo con dígitos `0-9`. Cualquier otro valor (signo, espacios,
+  hexadecimal, decimales, letras) o uno mayor devuelve `400`. Cada página tiene hasta
+  20 registros, ordenados por `createdAt` descendente y, ante un empate, por `id`
+  descendente.
+- Devuelve `{ items, page, size, totalElements, totalPages }`. Una página más allá
+  de la última tiene `items` vacío y conserva los totales.
+- Cada ítem incluye `{ id, createdAt, actorId, actorEmail, action, targetUserId,
+  targetUsername, detail }`. `actorEmail` es una copia del email leído de la base
+  al actuar. `targetUsername` es el handle actual, resuelto en una consulta por
+  página; vale `null` si la cuenta no existe o está eliminada.
+  `createdAt` lo genera Postgres con `DEFAULT now()` y viaja en ISO-8601 UTC con `Z`.
+- Se registran bloqueo (`BLOQUEO_USUARIO`, con el motivo escapado en UTF-8 en `detail`,
+  conservando los acentos),
+  reactivación (`DESBLOQUEO_USUARIO`), alta de administrador (`ALTA_ADMINISTRADOR`,
+  con el rol en `detail`), regeneración de temporal (`NUEVA_CONTRASENA_TEMPORAL`)
+  y exportación (`EXPORTACION_USUARIOS`, sin cuenta afectada). Los demás detalles
+  son `null`. Nunca se guardan contraseñas ni tokens.
+- La fila se inserta en la misma transacción que la acción. Si falla el registro,
+  se revierte la acción y responde `503`; la exportación no entrega el CSV.
+  El CSV se genera dentro de esa transacción, antes de registrar; si falla la
+  generación, responde un error y no queda log.
+  Las acciones rechazadas, las lecturas, los logins y el bootstrap no generan logs.
+- El historial vive en `admin_audit_logs` (Flyway V13), sin claves foráneas a
+  `users`. La entidad es inmutable y el repositorio solo inserta y lee. No hay
+  rutas de escritura; Postgres rechaza `UPDATE`, `DELETE` y `TRUNCATE` con triggers.
 
 ### Filtrado de bloqueados en búsqueda
 

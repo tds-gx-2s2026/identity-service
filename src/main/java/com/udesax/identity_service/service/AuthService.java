@@ -6,6 +6,7 @@ import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountLockedException;
 import com.udesax.identity_service.exception.AccountSuspendedException;
+import com.udesax.identity_service.exception.AccountUnderReviewException;
 import com.udesax.identity_service.exception.AdminAccessRequiredException;
 import com.udesax.identity_service.exception.EmailNotVerifiedException;
 import com.udesax.identity_service.exception.InvalidAccessTokenException;
@@ -68,6 +69,9 @@ public class AuthService {
         // 4. suspendida -> mensaje específico, sólo tras password correcta
         if (user.getStatus() == AccountStatus.SUSPENDED) {
             throw new AccountSuspendedException();
+        }
+        if (user.getStatus() == AccountStatus.UNDER_REVIEW) {
+            throw new AccountUnderReviewException();
         }
 
         // 5. email no verificado
@@ -178,6 +182,9 @@ public class AuthService {
         if (user.getStatus() == AccountStatus.SUSPENDED) {
             throw new AccountSuspendedException();
         }
+        if (user.getStatus() == AccountStatus.UNDER_REVIEW) {
+            throw new AccountUnderReviewException();
+        }
         return user;
     }
 
@@ -215,6 +222,9 @@ public class AuthService {
         }
         if (user.getStatus() == AccountStatus.SUSPENDED) {
             throw new AccountSuspendedException();
+        }
+        if (user.getStatus() == AccountStatus.UNDER_REVIEW) {
+            throw new AccountUnderReviewException();
         }
 
         RefreshTokenContext consumed = refreshTokenService.consume(rawRefreshToken);

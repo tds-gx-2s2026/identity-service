@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.EmailVerificationToken;
+import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
@@ -52,8 +53,105 @@ class UserServiceTest {
     @Mock
     private VerificationEmailSender verificationEmailSender;
 
+    @Mock
+    private AuthSessionService authSessionService;
+
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
     @InjectMocks
     private UserService userService;
+
+    @Test
+    void markUnderReviewConCuentaActivaLaPasaARevisionYRevocaSesiones() {
+        UUID userId = UUID.randomUUID();
+        User active = user(userId, AccountStatus.ACTIVE);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(active));
+        when(userRepository.save(active)).thenReturn(active);
+
+        userService.markUnderReview(userId);
+
+        assertThat(active.getStatus()).isEqualTo(AccountStatus.UNDER_REVIEW);
+        verify(authSessionService).revokeAllForUser(userId);
+        verify(refreshTokenService).revokeAllForUser(userId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"UNDER_REVIEW", "SUSPENDED", "DELETED"})
+    void markUnderReviewConCuentaNoActivaNoCambiaNada(AccountStatus status) {
+        UUID userId = UUID.randomUUID();
+        User user = user(userId, status);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        userService.markUnderReview(userId);
+
+        assertThat(user.getStatus()).isEqualTo(status);
+        verify(userRepository, never()).save(any());
+        verify(authSessionService, never()).revokeAllForUser(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Role.class,
+            names = {"MODERATOR", "SUPERADMIN"})
+    void markUnderReviewNoAfectaARolesAdministrativos(Role role) {
+        UUID userId = UUID.randomUUID();
+        User admin = user(userId, AccountStatus.ACTIVE);
+        admin.setRole(role);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(admin));
+
+        userService.markUnderReview(userId);
+
+        assertThat(admin.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        verify(userRepository, never()).save(any());
+        verify(authSessionService, never()).revokeAllForUser(any());
+        verify(refreshTokenService, never()).revokeAllForUser(any());
+    }
+
+    @Test
+    void markUnderReviewConUsuarioInexistenteLanzaUserNotFound() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.markUnderReview(userId)).isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
+    void clearReviewConCuentaEnRevisionLaReactiva() {
+        UUID userId = UUID.randomUUID();
+        User underReview = user(userId, AccountStatus.UNDER_REVIEW);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(underReview));
+        when(userRepository.save(underReview)).thenReturn(underReview);
+
+        userService.clearReview(userId);
+
+        assertThat(underReview.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"ACTIVE", "SUSPENDED", "DELETED"})
+    void clearReviewConOtroEstadoNoCambiaNada(AccountStatus status) {
+        UUID userId = UUID.randomUUID();
+        User user = user(userId, status);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        userService.clearReview(userId);
+
+        assertThat(user.getStatus()).isEqualTo(status);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void clearReviewConUsuarioInexistenteLanzaUserNotFound() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.clearReview(userId)).isInstanceOf(UserNotFoundException.class);
+    }
 
     @Test
     void activeUsersPreservaElOrdenSolicitadoYOmitieCuentasNoActivasOInexistentes() {
@@ -82,7 +180,7 @@ class UserServiceTest {
     @ParameterizedTest
     @EnumSource(
             value = AccountStatus.class,
-            names = {"SUSPENDED", "DELETED"})
+            names = {"SUSPENDED", "UNDER_REVIEW", "DELETED"})
     void activeUserConUsuarioNoActivoLanzaAccountSuspended(AccountStatus status) {
         UUID userId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, status)));

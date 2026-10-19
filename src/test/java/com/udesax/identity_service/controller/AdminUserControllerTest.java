@@ -28,7 +28,6 @@ import com.udesax.identity_service.service.AccessTokenValidationService;
 import com.udesax.identity_service.service.AdminUserDetail;
 import com.udesax.identity_service.service.AdminUserService;
 import com.udesax.identity_service.service.AuthenticatedSession;
-import com.udesax.identity_service.service.UserCsvExporter;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -47,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(AdminUserController.class)
-@Import({SecurityConfig.class, UserCsvExporter.class})
+@Import(SecurityConfig.class)
 class AdminUserControllerTest {
 
     private static final UUID ADMIN_ID = UUID.randomUUID();
@@ -217,9 +216,8 @@ class AdminUserControllerTest {
     @Test
     void superadminDescargaElCsvComoAdjuntoSinCache() throws Exception {
         authenticatedAs(Role.SUPERADMIN);
-        User user = target(AccountStatus.ACTIVE);
-        user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
-        when(adminUserService.export(ADMIN_ID, "ana", "ACTIVE")).thenReturn(List.of(user));
+        byte[] csv = "contenido CSV".getBytes(StandardCharsets.UTF_8);
+        when(adminUserService.export(ADMIN_ID, "ana", "ACTIVE")).thenReturn(csv);
 
         byte[] body = mvc.perform(get("/admin/users/export")
                         .param("q", "ana")
@@ -233,9 +231,7 @@ class AdminUserControllerTest {
                 .getResponse()
                 .getContentAsByteArray();
 
-        assertThat(new String(body, StandardCharsets.UTF_8))
-                .startsWith("﻿\"ID\",\"Handle\",\"Email\",\"Estado\",\"Fecha de Registro\"\r\n")
-                .contains("\"" + TARGET_ID + "\",\"'@ana\",\"ana@udesa.edu.ar\",\"ACTIVE\",\"2026-08-13T15:04:05Z\"");
+        assertThat(body).isEqualTo(csv);
     }
 
     @Test
