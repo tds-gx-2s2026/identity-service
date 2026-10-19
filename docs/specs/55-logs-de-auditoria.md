@@ -171,13 +171,16 @@ Cualquier otro método sobre esa ruta responde `404 Route not exposed by API Gat
     muestra tal cual, así una acción nueva no rompe la pantalla.
   - **Usuario afectado**: `targetUsername` si viene, más `targetUserId`. "—" si no hay cuenta
     afectada.
-  - **Detalle**: `detail` decodificado como texto (las entidades HTML se muestran como caracteres,
-    nunca como HTML), o "—".
+  - **Detalle**: en `BLOQUEO_USUARIO`, el motivo decodificado como texto (las entidades HTML se
+    muestran como caracteres, nunca como HTML). En las demás acciones, `detail` tal cual llega. Sin
+    detalle, "—".
+  - Una fecha que no se puede interpretar se muestra tal cual llega.
 - Paginación con "Anterior" y "Siguiente", y el texto "Página N de M". Se deshabilitan en los
   extremos. Sin registros: "Todavía no hay acciones registradas."
-- Errores, igual que en las otras pantallas: `401` "Tu sesión expiró. Volvé a iniciar sesión.";
-  `403` "No tenés permiso para esta acción."; configuración del Gateway inválida; cualquier otro
-  error, mensaje genérico de reintento.
+- Errores: `401` "Tu sesión expiró. Volvé a iniciar sesión."; `403` "No tenés permiso para ver el
+  registro de auditoría."; configuración del Gateway inválida; cualquier otro error, mensaje
+  genérico con un botón "Reintentar" que vuelve a pedir la página que falló. Con un error no
+  queda visible la tabla de la página anterior.
 - Si `main` ya tiene un `decodeEntities` compartido (#161 lo extrae a `components/accountStatus.ts`),
   se reusa. Si no, va un helper local a la pantalla, para no chocar con ese PR.
 - E2E manual `e2e/audit-log.e2e.ts`, en la suite de Playwright existente. Con un `SUPERADMIN`
@@ -205,6 +208,9 @@ Cualquier otro método sobre esa ruta responde `404 Route not exposed by API Gat
 - **Tests con la tabla inmutable.** Ningún test puede vaciar `admin_audit_logs`. Los de
   integración verifican sus propios registros (por actor o por cuenta afectada) y no totales
   globales.
+- **Paginación con registros nuevos.** Con offset y lo más nuevo primero, si entran registros
+  mientras alguien pagina, "Siguiente" puede repetir filas. Se acepta, igual que en #53;
+  un cursor por `(created_at, id)` lo resolvería.
 - **Orden de deploy:** identity, después el Gateway y por último el Backoffice. Si el Gateway
   publica la ruta antes que identity, el upstream responde `401`/`404` y no hay riesgo. Si el
   Backoffice llega antes que el Gateway, la pantalla muestra el error genérico.
