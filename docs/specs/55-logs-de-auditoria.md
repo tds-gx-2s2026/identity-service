@@ -46,7 +46,7 @@ y la validación de punta a punta de que las acciones generan su log.
 
 ## 4. Datos
 
-Migración `V12__create_admin_audit_logs.sql` (`V11` es la migración Java `restore_profile_unicode`):
+Migración `V13__create_admin_audit_logs.sql` (`V11` es la migración Java `restore_profile_unicode` y `V12` agrega el estado `UNDER_REVIEW`):
 
 | Columna | Tipo | Notas |
 |---|---|---|

@@ -802,7 +802,7 @@ Sin sesión devuelve `401`; sin permiso, `403`; si falla la lectura de los logs,
   El CSV se genera dentro de esa transacción, antes de registrar; si falla la
   generación, responde un error y no queda log.
   Las acciones rechazadas, las lecturas, los logins y el bootstrap no generan logs.
-- El historial vive en `admin_audit_logs` (Flyway V12), sin claves foráneas a
+- El historial vive en `admin_audit_logs` (Flyway V13), sin claves foráneas a
   `users`. La entidad es inmutable y el repositorio solo inserta y lee. No hay
   rutas de escritura; Postgres rechaza `UPDATE`, `DELETE` y `TRUNCATE` con triggers.
 
