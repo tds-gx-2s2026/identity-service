@@ -3,7 +3,6 @@ package com.udesax.identity_service.controller;
 import com.udesax.identity_service.dto.AdminUserResponse;
 import com.udesax.identity_service.dto.SuspendUserRequest;
 import com.udesax.identity_service.service.AdminUserService;
-import com.udesax.identity_service.service.UserCsvExporter;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +27,6 @@ public class AdminUserController {
     private static final MediaType TEXT_CSV = MediaType.parseMediaType("text/csv;charset=UTF-8");
 
     private final AdminUserService adminUserService;
-    private final UserCsvExporter userCsvExporter;
 
     @GetMapping("/lookup")
     public AdminUserResponse lookup(@RequestParam("q") String query) {
@@ -40,7 +38,7 @@ public class AdminUserController {
             @RequestParam(value = "q", required = false) String query,
             @RequestParam(value = "status", required = false) String status,
             Authentication authentication) {
-        byte[] csv = userCsvExporter.export(adminUserService.export(actorId(authentication), query, status));
+        byte[] csv = adminUserService.export(actorId(authentication), query, status);
         return ResponseEntity.ok()
                 .contentType(TEXT_CSV)
                 .header(

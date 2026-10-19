@@ -47,6 +47,9 @@ class AdminAccountServiceTest {
     @Mock
     TemporaryPasswordGenerator temporaryPasswordGenerator;
 
+    @Mock
+    AdminAuditService adminAuditService;
+
     AdminAccountService service;
 
     @BeforeEach
@@ -62,7 +65,8 @@ class AdminAccountServiceTest {
                 userRepository,
                 passwordEncoder,
                 temporaryPasswordGenerator,
-                new AdminEmailDomainPolicy(allowedDomains));
+                new AdminEmailDomainPolicy(allowedDomains),
+                adminAuditService);
     }
 
     // --- alta (CA.1, CA.2) ---

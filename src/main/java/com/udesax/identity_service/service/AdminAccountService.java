@@ -1,6 +1,7 @@
 package com.udesax.identity_service.service;
 
 import com.udesax.identity_service.entity.AccountStatus;
+import com.udesax.identity_service.entity.AdminAuditAction;
 import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AdminAccountConflictException;
@@ -38,13 +39,16 @@ public class AdminAccountService {
     private final PasswordEncoder passwordEncoder;
     private final TemporaryPasswordGenerator temporaryPasswordGenerator;
     private final AdminEmailDomainPolicy emailDomainPolicy;
+    private final AdminAuditService adminAuditService;
 
     @Transactional
     public TemporaryCredential create(UUID actorId, String email, String username, String displayName, Role role) {
-        requireSuperAdmin(actorId);
+        User actor = requireSuperAdmin(actorId);
         User admin = newAdmin(email, username, displayName, role);
         String temporaryPassword = assignTemporaryPassword(admin);
-        return new TemporaryCredential(userRepository.save(admin), temporaryPassword);
+        User saved = userRepository.save(admin);
+        adminAuditService.record(actor, AdminAuditAction.ALTA_ADMINISTRADOR, saved.getId(), role.name());
+        return new TemporaryCredential(saved, temporaryPassword);
     }
 
     @Transactional(readOnly = true)
@@ -56,7 +60,7 @@ public class AdminAccountService {
     /** CA.3: una temporal vencida (o perdida) se reemplaza; la contraseña real de un admin no. */
     @Transactional
     public TemporaryCredential regenerate(UUID actorId, UUID adminId) {
-        requireSuperAdmin(actorId);
+        User actor = requireSuperAdmin(actorId);
         User admin = userRepository
                 .findByIdForUpdate(adminId)
                 .filter(user -> ADMIN_ROLES.contains(user.getRole()))
@@ -69,7 +73,9 @@ public class AdminAccountService {
         admin.setAdminFailedLoginAttempts(0);
         admin.setAdminLockedUntil(null);
         String temporaryPassword = assignTemporaryPassword(admin);
-        return new TemporaryCredential(userRepository.save(admin), temporaryPassword);
+        User saved = userRepository.save(admin);
+        adminAuditService.record(actor, AdminAuditAction.NUEVA_CONTRASENA_TEMPORAL, saved.getId(), null);
+        return new TemporaryCredential(saved, temporaryPassword);
     }
 
     /**
@@ -136,8 +142,8 @@ public class AdminAccountService {
         return temporaryPassword;
     }
 
-    private void requireSuperAdmin(UUID actorId) {
-        userRepository
+    private User requireSuperAdmin(UUID actorId) {
+        return userRepository
                 .findById(actorId)
                 .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
                 .filter(user -> user.getRole() == Role.SUPERADMIN)
