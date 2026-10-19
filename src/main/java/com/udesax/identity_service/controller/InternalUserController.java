@@ -44,6 +44,17 @@ public class InternalUserController {
         return ResponseEntity.noContent().build();
     }
 
+    /** #56: social-service saca la cuenta de revision al resolver su caso de denuncias. */
+    @PostMapping("/{id}/review-cleared")
+    public ResponseEntity<Void> clearReview(@PathVariable UUID id) {
+        try {
+            userService.clearReview(id);
+        } catch (UserNotFoundException notFound) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.noContent().build();
+    }
+
     private <T> ResponseEntity<T> activeUserProjection(UUID id, Function<User, T> projection) {
         try {
             return ResponseEntity.ok(projection.apply(userService.activeUser(id)));

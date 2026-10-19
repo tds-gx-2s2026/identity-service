@@ -199,6 +199,46 @@ class InternalUserControllerHttpTest {
     }
 
     @Test
+    void postReviewClearedConCuentaEnRevisionLaReactiva() throws Exception {
+        User user = persistedUser(AccountStatus.UNDER_REVIEW, null);
+
+        mockMvc.perform(post("/internal/users/{id}/review-cleared", user.getId())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNoContent());
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus())
+                .isEqualTo(AccountStatus.ACTIVE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"ACTIVE", "SUSPENDED", "DELETED"})
+    void postReviewClearedEsNoOpEnOtrosEstados(AccountStatus status) throws Exception {
+        User user = persistedUser(status, null);
+
+        mockMvc.perform(post("/internal/users/{id}/review-cleared", user.getId())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNoContent());
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus())
+                .isEqualTo(status);
+    }
+
+    @Test
+    void postReviewClearedConUsuarioInexistente_devuelveNotFound() throws Exception {
+        mockMvc.perform(post("/internal/users/{id}/review-cleared", UUID.randomUUID())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void postReviewClearedSinApiKey_devuelveUnauthorized() throws Exception {
+        mockMvc.perform(post("/internal/users/{id}/review-cleared", UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void postUnderReviewSinApiKey_devuelveUnauthorized() throws Exception {
         mockMvc.perform(post("/internal/users/{id}/under-review", UUID.randomUUID()))
                 .andExpect(status().isUnauthorized());

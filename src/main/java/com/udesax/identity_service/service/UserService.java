@@ -235,6 +235,21 @@ public class UserService {
         }
     }
 
+    /**
+     * #56: social-service la llama al resolver el caso de denuncias de una
+     * cuenta. Solo una cuenta UNDER_REVIEW vuelve a ACTIVE; cualquier otro
+     * estado (incluida DELETED) queda como esta. Las sesiones que se revocaron
+     * al entrar en revision no reviven: el usuario tiene que iniciar sesion de
+     * nuevo.
+     */
+    @Transactional
+    public void clearReview(UUID userId) {
+        User user = userRepository.findByIdForUpdate(userId).orElseThrow(UserNotFoundException::new);
+        if (user.getStatus() == AccountStatus.UNDER_REVIEW) {
+            changeAccountStatus(userId, AccountStatus.ACTIVE);
+        }
+    }
+
     private void requireActive(User user) {
         if (user.getStatus() != AccountStatus.ACTIVE) {
             throw new AccountSuspendedException();
