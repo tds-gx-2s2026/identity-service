@@ -4,6 +4,7 @@ import com.udesax.identity_service.dto.UpdatePrivacyRequest;
 import com.udesax.identity_service.dto.UpdateProfileRequest;
 import com.udesax.identity_service.entity.AccountStatus;
 import com.udesax.identity_service.entity.EmailVerificationToken;
+import com.udesax.identity_service.entity.Role;
 import com.udesax.identity_service.entity.User;
 import com.udesax.identity_service.exception.AccountSuspendedException;
 import com.udesax.identity_service.exception.EmailAlreadyExistsException;
@@ -212,6 +213,26 @@ public class UserService {
         }
         user.setStatus(newStatus);
         return userRepository.save(user);
+    }
+
+    /**
+     * #133: social-service la llama al llegar al umbral de denuncias. Solo una
+     * cuenta ACTIVE pasa a UNDER_REVIEW; changeAccountStatus revoca sus
+     * sesiones y refresh tokens, y el Gateway corta el access token vigente en
+     * el request siguiente (ADR 0003). Una cuenta ya en revision, suspendida o
+     * eliminada queda como esta: es idempotente y no pisa un estado mas fuerte.
+     *
+     * <p>Solo aplica a Role.USER: un MODERATOR o SUPERADMIN en revision no
+     * podria volver a entrar por adminLogin y nadie podria resolver su caso, asi
+     * que cinco cuentas no alcanzan para sacar a un administrador. Las denuncias
+     * contra ellos quedan igual en social-service para el backoffice.
+     */
+    @Transactional
+    public void markUnderReview(UUID userId) {
+        User user = userRepository.findByIdForUpdate(userId).orElseThrow(UserNotFoundException::new);
+        if (user.getStatus() == AccountStatus.ACTIVE && user.getRole() == Role.USER) {
+            changeAccountStatus(userId, AccountStatus.UNDER_REVIEW);
+        }
     }
 
     private void requireActive(User user) {

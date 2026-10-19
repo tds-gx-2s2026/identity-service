@@ -301,10 +301,11 @@ class AdminUserServiceTest {
     // --- exportacion CSV (#169) ---
 
     @Test
-    void superadminExportaCuentasActivasYSuspendidasSinFiltro() {
+    void superadminExportaTodasLasCuentasNoEliminadasSinFiltro() {
         User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
         List<User> expected = List.of(user(Role.USER, AccountStatus.ACTIVE));
-        when(userRepository.findForAdminExport(List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%"))
+        when(userRepository.findForAdminExport(
+                        List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED, AccountStatus.UNDER_REVIEW), "%"))
                 .thenReturn(expected);
 
         assertThat(service.export(superadmin.getId(), null, null)).isSameAs(expected);
@@ -318,7 +319,9 @@ class AdminUserServiceTest {
         service.export(superadmin.getId(), "  An_A%\\  ", null);
 
         verify(userRepository)
-                .findForAdminExport(List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED), "%an\\_a\\%\\\\%");
+                .findForAdminExport(
+                        List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED, AccountStatus.UNDER_REVIEW),
+                        "%an\\_a\\%\\\\%");
     }
 
     @Test
@@ -328,6 +331,15 @@ class AdminUserServiceTest {
         service.export(superadmin.getId(), null, "suspended");
 
         verify(userRepository).findForAdminExport(List.of(AccountStatus.SUSPENDED), "%");
+    }
+
+    @Test
+    void elFiltroDeEstadoAceptaUnderReview() {
+        User superadmin = persisted(user(Role.SUPERADMIN, AccountStatus.ACTIVE));
+
+        service.export(superadmin.getId(), null, "under_review");
+
+        verify(userRepository).findForAdminExport(List.of(AccountStatus.UNDER_REVIEW), "%");
     }
 
     @Test

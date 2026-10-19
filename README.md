@@ -199,6 +199,23 @@ semántica aplica a `GET /internal/users/{id}/profile`. Este mapeo es específic
 de estas proyecciones internas: no cambia cómo el resto de los endpoints de
 Identity representa esas condiciones.
 
+### Cuenta en revisión (#133)
+
+```text
+POST /internal/users/{id}/under-review
+```
+
+Social-service la llama cuando un usuario acumula denuncias de cinco cuentas
+distintas. Pasa una cuenta `ACTIVE` con rol `USER` al estado `UNDER_REVIEW` y
+revoca todas sus sesiones y refresh tokens, así que el access token vigente deja
+de validar en el request siguiente. Responde `204` sin body y es idempotente: una
+cuenta ya en revisión, suspendida o eliminada queda como está, y una cuenta
+`MODERATOR` o `SUPERADMIN` tampoco cambia (sus denuncias quedan en social-service
+para el backoffice). Un usuario inexistente responde `404`. Mientras dure la
+revisión la cuenta no puede iniciar sesión ni renovar la sesión, y las proyecciones
+internas la tratan como no activa (`404`). Todavía no hay forma de resolver la
+revisión: `reactivate` solo acepta cuentas `SUSPENDED`.
+
 Todas las rutas `/internal/**` requieren el header `X-Internal-Api-Key` con el
 valor configurado en `INTERNAL_API_KEY`. Si la variable falta, está vacía o el
 header no coincide, Identity responde `401`; nunca acepta un Bearer de usuario
@@ -503,6 +520,10 @@ Una cuenta eliminada (`DELETE /users/me`) se trata como inexistente: `/auth/logi
 contraseña (no cuenta intentos), `/auth/refresh` responde `401` como cualquier refresh
 revocado, y `/auth/forgot-password` y `/auth/resend-verification` no le mandan mail.
 `403 "Cuenta suspendida"` queda solo para cuentas suspendidas.
+Una cuenta en revisión por denuncias (`UNDER_REVIEW`, ver "Cuenta en revisión") recibe,
+tras la contraseña correcta, `403` con `code: "ACCOUNT_UNDER_REVIEW"` y
+`error: "Tu cuenta está en revisión"` en `/auth/login`, `/auth/admin/login` y
+`/auth/refresh`.
 
 ### Verificación de email
 
@@ -737,9 +758,9 @@ recibe `403` (CA.2). Descarga `usuarios.csv` como adjunto, con `Cache-Control: n
 
 - `q` (opcional): texto parcial, sin distinguir mayúsculas, sobre email o handle. Los
   caracteres `%` y `_` se toman literales. Más de 320 caracteres devuelve `400`.
-- `status` (opcional): `ACTIVE` o `SUSPENDED`. Sin `status` se exportan ambos. Las
-  cuentas eliminadas nunca se exportan, porque el usuario pidió borrar su información
-  (E.1 H4), y `status=DELETED` devuelve `400`.
+- `status` (opcional): `ACTIVE`, `SUSPENDED` o `UNDER_REVIEW`. Sin `status` se exportan
+  los tres. Las cuentas eliminadas nunca se exportan, porque el usuario pidió borrar su
+  información (E.1 H4), y `status=DELETED` devuelve `400`.
 - Formato: RFC 4180 en UTF-8 con BOM (para que Excel muestre bien los acentos), fin de
   línea CRLF y columnas `ID`, `Handle`, `Email`, `Estado` y `Fecha de Registro` (CA.1).
   El estado usa los valores de la API y la fecha es ISO-8601 en UTC. Filas en orden de
