@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Slice de POST /internal/users/{id}/under-review (#133); la persistencia la cubre el HTTP test. */
+/** Slice de POST /internal/users/{id}/under-review (#133) y /review-cleared (#56); la persistencia la cubre el HTTP test. */
 @WebMvcTest(controllers = InternalUserController.class, properties = "internal.api-key=test-service-key")
 @Import(SecurityConfig.class)
 class InternalUserControllerTest {
@@ -56,5 +56,28 @@ class InternalUserControllerTest {
         mvc.perform(post("/internal/users/{id}/under-review", userId)).andExpect(status().isUnauthorized());
 
         verify(userService, never()).markUnderReview(any());
+    }
+
+    @Test
+    void reviewClearedDelegaEnElServicioYRespondeNoContent() throws Exception {
+        mvc.perform(post("/internal/users/{id}/review-cleared", userId).header("X-Internal-Api-Key", "test-service-key"))
+                .andExpect(status().isNoContent());
+
+        verify(userService).clearReview(userId);
+    }
+
+    @Test
+    void reviewClearedConUsuarioInexistenteRespondeNotFound() throws Exception {
+        doThrow(new UserNotFoundException()).when(userService).clearReview(userId);
+
+        mvc.perform(post("/internal/users/{id}/review-cleared", userId).header("X-Internal-Api-Key", "test-service-key"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reviewClearedSinApiKeyNoLlegaAlServicio() throws Exception {
+        mvc.perform(post("/internal/users/{id}/review-cleared", userId)).andExpect(status().isUnauthorized());
+
+        verify(userService, never()).clearReview(any());
     }
 }

@@ -119,6 +119,41 @@ class UserServiceTest {
     }
 
     @Test
+    void clearReviewConCuentaEnRevisionLaReactiva() {
+        UUID userId = UUID.randomUUID();
+        User underReview = user(userId, AccountStatus.UNDER_REVIEW);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(underReview));
+        when(userRepository.save(underReview)).thenReturn(underReview);
+
+        userService.clearReview(userId);
+
+        assertThat(underReview.getStatus()).isEqualTo(AccountStatus.ACTIVE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"ACTIVE", "SUSPENDED", "DELETED"})
+    void clearReviewConOtroEstadoNoCambiaNada(AccountStatus status) {
+        UUID userId = UUID.randomUUID();
+        User user = user(userId, status);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        userService.clearReview(userId);
+
+        assertThat(user.getStatus()).isEqualTo(status);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void clearReviewConUsuarioInexistenteLanzaUserNotFound() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.clearReview(userId)).isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
     void activeUsersPreservaElOrdenSolicitadoYOmitieCuentasNoActivasOInexistentes() {
         UUID firstId = UUID.randomUUID();
         UUID suspendedId = UUID.randomUUID();

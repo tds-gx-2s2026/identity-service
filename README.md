@@ -213,8 +213,17 @@ cuenta ya en revisión, suspendida o eliminada queda como está, y una cuenta
 `MODERATOR` o `SUPERADMIN` tampoco cambia (sus denuncias quedan en social-service
 para el backoffice). Un usuario inexistente responde `404`. Mientras dure la
 revisión la cuenta no puede iniciar sesión ni renovar la sesión, y las proyecciones
-internas la tratan como no activa (`404`). Todavía no hay forma de resolver la
-revisión: `reactivate` solo acepta cuentas `SUSPENDED`.
+internas la tratan como no activa (`404`).
+
+```text
+POST /internal/users/{id}/review-cleared
+```
+
+Social-service la llama al resolver un caso de denuncias (#56). Pasa una cuenta
+`UNDER_REVIEW` a `ACTIVE`; una cuenta en cualquier otro estado, incluida
+`DELETED`, queda como está. Responde `204` sin body, un usuario inexistente
+responde `404` y social-service trata ambos como éxito. Las sesiones revocadas al
+entrar en revisión no reviven: el usuario tiene que iniciar sesión de nuevo.
 
 Todas las rutas `/internal/**` requieren el header `X-Internal-Api-Key` con el
 valor configurado en `INTERNAL_API_KEY`. Si la variable falta, está vacía o el
