@@ -60,7 +60,8 @@ class InternalUserControllerTest {
 
     @Test
     void reviewClearedDelegaEnElServicioYRespondeNoContent() throws Exception {
-        mvc.perform(post("/internal/users/{id}/review-cleared", userId).header("X-Internal-Api-Key", "test-service-key"))
+        mvc.perform(post("/internal/users/{id}/review-cleared", userId)
+                        .header("X-Internal-Api-Key", "test-service-key"))
                 .andExpect(status().isNoContent());
 
         verify(userService).clearReview(userId);
@@ -70,7 +71,8 @@ class InternalUserControllerTest {
     void reviewClearedConUsuarioInexistenteRespondeNotFound() throws Exception {
         doThrow(new UserNotFoundException()).when(userService).clearReview(userId);
 
-        mvc.perform(post("/internal/users/{id}/review-cleared", userId).header("X-Internal-Api-Key", "test-service-key"))
+        mvc.perform(post("/internal/users/{id}/review-cleared", userId)
+                        .header("X-Internal-Api-Key", "test-service-key"))
                 .andExpect(status().isNotFound());
     }
 
