@@ -34,7 +34,7 @@ import org.springframework.web.util.HtmlUtils;
 public class AdminUserService {
 
     private static final List<AccountStatus> EXPORTABLE_STATUSES =
-            List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED);
+            List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED, AccountStatus.UNDER_REVIEW);
     // Largo maximo de un email (columna users.email).
     private static final int MAX_EXPORT_QUERY_LENGTH = 320;
 
@@ -98,8 +98,8 @@ public class AdminUserService {
 
     /**
      * Exportacion CSV (#57/#169), exclusiva de SUPERADMIN. Filtro opcional por
-     * texto (parcial, sin mayusculas, sobre email o handle) y por estado ACTIVE
-     * o SUSPENDED. Las cuentas eliminadas nunca se exportan: el usuario pidio
+     * texto (parcial, sin mayusculas, sobre email o handle) y por estado ACTIVE,
+     * SUSPENDED o UNDER_REVIEW. Las cuentas eliminadas nunca se exportan: el usuario pidio
      * borrar su informacion (E.1 H4).
      */
     @Transactional

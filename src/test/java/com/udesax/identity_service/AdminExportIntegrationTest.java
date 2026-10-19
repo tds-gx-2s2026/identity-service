@@ -89,9 +89,10 @@ class AdminExportIntegrationTest {
     }
 
     @Test
-    void superadminExportaActivasYSuspendidasEnOrdenDeRegistroSinEliminadas() throws Exception {
+    void superadminExportaActivasSuspendidasYEnRevisionEnOrdenDeRegistroSinEliminadas() throws Exception {
         User ana = newUser("ana@udesa.edu.ar", "@ana", Role.USER, AccountStatus.ACTIVE);
         User beto = newUser("beto@udesa.edu.ar", "@beto", Role.USER, AccountStatus.SUSPENDED);
+        User carla = newUser("carla@udesa.edu.ar", "@carla", Role.USER, AccountStatus.UNDER_REVIEW);
         newUser("borrada@udesa.edu.ar", "@borrada", Role.USER, AccountStatus.DELETED);
 
         String csv = export(get("/admin/users/export"), login(superadmin));
@@ -99,11 +100,17 @@ class AdminExportIntegrationTest {
         assertThat(csv).startsWith("﻿\"ID\",\"Handle\",\"Email\",\"Estado\",\"Fecha de Registro\"\r\n");
         assertThat(csv).contains("\"" + ana.getId() + "\",\"'@ana\",\"ana@udesa.edu.ar\",\"ACTIVE\",\"");
         assertThat(csv).contains("\"" + beto.getId() + "\",\"'@beto\",\"beto@udesa.edu.ar\",\"SUSPENDED\",\"");
+        assertThat(csv).contains("\"" + carla.getId() + "\",\"'@carla\",\"carla@udesa.edu.ar\",\"UNDER_REVIEW\",\"");
         assertThat(csv).doesNotContain("borrada");
         assertThat(csv)
-                .containsSubsequence("root@udesa.edu.ar", "mod@udesa.edu.ar", "ana@udesa.edu.ar", "beto@udesa.edu.ar");
-        // encabezado + superadmin + moderador + ana + beto
-        assertThat(csv.split("\r\n")).hasSize(5);
+                .containsSubsequence(
+                        "root@udesa.edu.ar",
+                        "mod@udesa.edu.ar",
+                        "ana@udesa.edu.ar",
+                        "beto@udesa.edu.ar",
+                        "carla@udesa.edu.ar");
+        // encabezado + superadmin + moderador + ana + beto + carla
+        assertThat(csv.split("\r\n")).hasSize(6);
     }
 
     @Test
