@@ -29,6 +29,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
@@ -166,6 +167,15 @@ public class GlobalExceptionHandler {
         // asi que el fallback es defensivo, no camino real.
         return ResponseEntity.status(exception.getStatusCode())
                 .body(Map.of("error", Objects.requireNonNullElse(exception.getReason(), "Error en la solicitud")));
+    }
+
+    // Un query param o path variable que no se puede convertir (page=abc, un id que
+    // no es UUID): sin este handler caeria en el generico y devolveria el mensaje
+    // crudo de Spring, con nombres de clases de Java.
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<Map<String, String>> handleTypeMismatch(MethodArgumentTypeMismatchException exception) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("error", "Parámetro inválido: " + exception.getName()));
     }
 
     @ExceptionHandler(RuntimeException.class)

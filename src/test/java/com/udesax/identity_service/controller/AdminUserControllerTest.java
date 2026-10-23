@@ -3,6 +3,8 @@ package com.udesax.identity_service.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -20,17 +22,23 @@ import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.exception.InvalidAdminLookupException;
+import com.udesax.identity_service.exception.InvalidAdminSearchException;
 import com.udesax.identity_service.repository.UserRepository;
 import com.udesax.identity_service.service.AccessTokenValidationService;
+import com.udesax.identity_service.service.AdminUserDetail;
 import com.udesax.identity_service.service.AdminUserService;
 import com.udesax.identity_service.service.AuthenticatedSession;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -233,6 +241,116 @@ class AdminUserControllerTest {
 
         mvc.perform(get("/admin/users/export").param("status", "DELETED").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // --- buscador y detalle (#53/#160) ---
+
+    @Test
+    void buscadorYDetalleExigenToken() throws Exception {
+        mvc.perform(get("/admin/users")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/admin/users/{id}", TARGET_ID)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void usuarioRegularRecibe403EnBuscadorYDetalle() throws Exception {
+        authenticatedAs(Role.USER);
+
+        mvc.perform(get("/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/users/{id}", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    void moderadorBuscaYRecibeLaPaginaConTotales() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        User user = target(AccountStatus.SUSPENDED);
+        user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
+        when(adminUserService.search(ADMIN_ID, "ana", 1))
+                .thenReturn(new PageImpl<>(List.of(user), PageRequest.of(1, 20), 21));
+
+        mvc.perform(get("/admin/users")
+                        .param("q", "ana")
+                        .param("page", "1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(TARGET_ID.toString()))
+                .andExpect(jsonPath("$.items[0].username").value("@ana"))
+                .andExpect(jsonPath("$.items[0].email").value("ana@udesa.edu.ar"))
+                .andExpect(jsonPath("$.items[0].role").value("USER"))
+                .andExpect(jsonPath("$.items[0].status").value("SUSPENDED"))
+                .andExpect(jsonPath("$.items[0].createdAt").value("2026-08-13T15:04:05Z"))
+                .andExpect(jsonPath("$.items[0].passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(21))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    void sinParametrosBuscaTodoDesdeLaPrimeraPagina() throws Exception {
+        authenticatedAs(Role.SUPERADMIN);
+        when(adminUserService.search(ADMIN_ID, null, 0)).thenReturn(Page.empty(PageRequest.of(0, 20)));
+
+        mvc.perform(get("/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void paginaInvalidaDevuelve400() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.search(ADMIN_ID, null, -1)).thenThrow(new InvalidAdminSearchException());
+
+        mvc.perform(get("/admin/users").param("page", "-1").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isBadRequest());
+        // Un parametro con tipo invalido no le devuelve al cliente el mensaje crudo de Java.
+        mvc.perform(get("/admin/users").param("page", "dos").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Parámetro inválido: page"));
+    }
+
+    @Test
+    void detalleDevuelveEstadoFechaYContadores() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        User user = target(AccountStatus.ACTIVE);
+        user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
+        when(adminUserService.detail(ADMIN_ID, TARGET_ID)).thenReturn(new AdminUserDetail(user, 7L, null));
+
+        mvc.perform(get("/admin/users/{id}", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(TARGET_ID.toString()))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.createdAt").value("2026-08-13T15:04:05Z"))
+                .andExpect(jsonPath("$.followersCount").value(7))
+                // Post no respondio: el contador viaja en null y el Backoffice muestra "No disponible".
+                .andExpect(jsonPath("$.postsCount").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void detalleDeCuentaInexistenteDevuelve404YIdInvalido400() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.detail(ADMIN_ID, TARGET_ID)).thenThrow(new AdminTargetNotFoundException());
+
+        mvc.perform(get("/admin/users/{id}", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/admin/users/no-es-un-id").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Parámetro inválido: id"));
+    }
+
+    @Test
+    void lookupYExportSiguenResolviendoAntesQueElDetalle() throws Exception {
+        authenticatedAs(Role.MODERATOR);
+        when(adminUserService.lookup("@ana")).thenReturn(target(AccountStatus.ACTIVE));
+
+        mvc.perform(get("/admin/users/lookup").param("q", "@ana").header(HttpHeaders.AUTHORIZATION, "Bearer t"))
+                .andExpect(status().isOk());
+        verify(adminUserService, never()).detail(any(), any());
     }
 
     private ResultActions suspend(String body) throws Exception {

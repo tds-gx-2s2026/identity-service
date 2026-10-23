@@ -694,6 +694,28 @@ relación con el bloqueo entre usuarios de social-service.
 Las tres rutas devuelven `{ id, username, email, displayName, role, status,
 suspensionReason, suspendedAt, suspendedBy }`.
 
+### Buscador y detalle de usuarios (#53/#160)
+
+Mismos roles que el bloqueo (`MODERATOR` o `SUPERADMIN`), releídos de la base en
+cada request. Spec:
+[udesa-x/docs/specs/53-buscador-de-usuarios.md](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/53-buscador-de-usuarios.md).
+
+- `GET /admin/users?q=&page=0`: coincidencia parcial y sin mayúsculas sobre email
+  o handle, con los comodines de `LIKE` escapados. Incluye todos los roles y
+  estados menos `DELETED`. Sin `q` lista todo. Si `q` es un UUID, busca esa
+  cuenta por id exacto. Páginas numeradas de 20, con lo registrado más
+  recientemente primero. Devuelve `{ items: [{ id, username, email,
+  displayName, role, status, createdAt }], page, size, totalElements, totalPages }`.
+  Un `page` negativo o de 500 en adelante, no numérico, o un `q` de más de 320
+  caracteres, devuelve `400`.
+- `GET /admin/users/{id}`: los campos del bloqueo más `createdAt`,
+  `followersCount` y `postsCount`. Los contadores los aporta social-service
+  (`GET /internal/users/{id}/follow-counts`, follows aceptados) y post-service
+  (`GET /internal/users/{id}/posts-count`, originales y respuestas sin borrar),
+  con `X-Internal-Api-Key`, en paralelo. Si uno de los dos no responde, el
+  detalle llega igual y ese contador viene en `null`. Una cuenta inexistente o eliminada devuelve
+  `404`.
+
 ### Creación de administradores (#50)
 
 Contrato completo y decisiones en

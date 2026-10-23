@@ -9,13 +9,19 @@ import com.udesax.identity_service.exception.AdminActionForbiddenException;
 import com.udesax.identity_service.exception.AdminTargetNotFoundException;
 import com.udesax.identity_service.exception.InvalidAdminExportFilterException;
 import com.udesax.identity_service.exception.InvalidAdminLookupException;
+import com.udesax.identity_service.exception.InvalidAdminSearchException;
 import com.udesax.identity_service.repository.UserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
@@ -36,12 +42,18 @@ public class AdminUserService {
     private static final List<AccountStatus> EXPORTABLE_STATUSES =
             List.of(AccountStatus.ACTIVE, AccountStatus.SUSPENDED, AccountStatus.UNDER_REVIEW);
     // Largo maximo de un email (columna users.email).
-    private static final int MAX_EXPORT_QUERY_LENGTH = 320;
+    private static final int MAX_QUERY_LENGTH = 320;
+    private static final int SEARCH_PAGE_SIZE = 20;
+    // Mismo tope de offset que la busqueda de la app (SearchCursor.MAX_OFFSET):
+    // OFFSET N obliga a Postgres a generar y descartar N filas.
+    public static final int MAX_SEARCH_PAGE = SearchCursor.MAX_OFFSET / SEARCH_PAGE_SIZE;
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final UserRepository userRepository;
     private final UserService userService;
     private final AdminAuditService adminAuditService;
     private final UserCsvExporter userCsvExporter;
+    private final AdminUserCountsClient countsClient;
 
     @Transactional
     public User suspend(UUID actorId, UUID targetId, String reason) {
@@ -110,10 +122,56 @@ public class AdminUserService {
                 .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
                 .filter(user -> user.getRole() == Role.SUPERADMIN)
                 .orElseThrow(() -> new AdminActionForbiddenException("La exportación es exclusiva de superadmin"));
-        List<User> users = userRepository.findForAdminExport(exportStatuses(status), exportPattern(query));
+        List<User> users = userRepository.findForAdminExport(
+                exportStatuses(status), containsPattern(query, InvalidAdminExportFilterException::new));
         byte[] csv = userCsvExporter.export(users);
         adminAuditService.record(actor, AdminAuditAction.EXPORTACION_USUARIOS, null, null);
         return csv;
+    }
+
+    /**
+     * Buscador del Backoffice (#53/#160): texto parcial y sin mayusculas sobre
+     * email o handle, todos los roles y estados salvo DELETED, paginas
+     * numeradas de 20 con lo registrado mas recientemente primero. Sin texto
+     * lista todo. Un UUID busca esa cuenta por id exacto (D10 de la spec), para
+     * poder pegar un id sacado de un log o de una denuncia.
+     */
+    @Transactional(readOnly = true)
+    public Page<User> search(UUID actorId, String query, int page) {
+        requireAdmin(actorId);
+        // El tope es exclusivo: MAX_SEARCH_PAGE ya seria OFFSET SearchCursor.MAX_OFFSET.
+        if (page < 0 || page >= MAX_SEARCH_PAGE) {
+            throw new InvalidAdminSearchException();
+        }
+        PageRequest pageRequest = PageRequest.of(page, SEARCH_PAGE_SIZE, NEWEST_FIRST);
+        Optional<UUID> id = query == null ? Optional.empty() : parseUuid(query.trim());
+        if (id.isPresent()) {
+            List<User> match = userRepository
+                    .findById(id.get())
+                    .filter(user -> user.getStatus() != AccountStatus.DELETED)
+                    .map(List::of)
+                    .orElse(List.of());
+            List<User> content = page == 0 ? match : List.of();
+            return new PageImpl<>(content, pageRequest, match.size());
+        }
+        String pattern = containsPattern(query, InvalidAdminSearchException::new);
+        return userRepository.searchForAdmin(AccountStatus.DELETED, pattern, pageRequest);
+    }
+
+    /**
+     * Detalle de una cuenta para el Backoffice (#53/#160) con seguidores y posts.
+     * Sin @Transactional a proposito: no tiene sentido retener una conexion de la
+     * base mientras se espera a social y a post. Un contador que no llega viaja
+     * en null; el resto del detalle se muestra igual.
+     */
+    public AdminUserDetail detail(UUID actorId, UUID id) {
+        requireAdmin(actorId);
+        User user = userRepository
+                .findById(id)
+                .filter(candidate -> candidate.getStatus() != AccountStatus.DELETED)
+                .orElseThrow(AdminTargetNotFoundException::new);
+        UserActivityCounts counts = countsClient.counts(id);
+        return new AdminUserDetail(user, counts.followers(), counts.posts());
     }
 
     private List<AccountStatus> exportStatuses(String status) {
@@ -127,13 +185,13 @@ public class AdminUserService {
                 .orElseThrow(InvalidAdminExportFilterException::new);
     }
 
-    private String exportPattern(String query) {
+    private String containsPattern(String query, Supplier<RuntimeException> invalid) {
         if (query == null || query.isBlank()) {
             return "%";
         }
         String normalized = query.trim().toLowerCase(Locale.ROOT);
-        if (normalized.length() > MAX_EXPORT_QUERY_LENGTH) {
-            throw new InvalidAdminExportFilterException();
+        if (normalized.length() > MAX_QUERY_LENGTH) {
+            throw invalid.get();
         }
         return "%" + SearchQuery.escapeLike(normalized) + "%";
     }
