@@ -56,7 +56,9 @@ public class AdminUserCountsClient {
         this.ownedExecutor = new ThreadPoolTaskExecutor();
         ownedExecutor.setCorePoolSize(2);
         ownedExecutor.setMaxPoolSize(8);
-        ownedExecutor.setQueueCapacity(32);
+        // Sin fila: el pool solo pasa del core cuando la fila se llena, y con fila
+        // los pedidos esperarian timeouts ajenos. Asi crece hasta 8 y despues rechaza.
+        ownedExecutor.setQueueCapacity(0);
         ownedExecutor.setThreadNamePrefix("admin-counts-");
         ownedExecutor.initialize();
         this.executor = ownedExecutor;
