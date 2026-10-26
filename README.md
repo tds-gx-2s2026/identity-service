@@ -609,9 +609,13 @@ manifiestos. Ante fallo, muestra logs tanto de la app como de `migrate`.
 
 En un rollback el pipeline quita los initContainers y no exige secretos del
 migrador. Una versión posterior a #253 arranca sin Flyway; una anterior usa
-`identity_app` para validar el historial ya actualizado, con `SELECT` en
-`flyway_schema_history` y sin migraciones pendientes. Si se vuelve también al
-usuario único, hay que restaurar los secretos a `identity_owner`.
+`identity_app` si `afterMigrate` ya terminó correctamente, para validar el historial
+ya actualizado, con `SELECT` en `flyway_schema_history` y sin migraciones pendientes.
+Si se vuelve también al usuario único, hay que restaurar los secretos a `identity_owner`.
+
+Si el primer `migrate` falla antes de que `afterMigrate` haya terminado correctamente alguna vez,
+`identity_app` solo tiene `CONNECT` y el código viejo no arranca con él. Antes de ejecutar el rollback,
+restaurar `DB_USERNAME=identity_owner` y `DB_PASSWORD` con la contraseña de `identity_owner`.
 
 ## API de cuenta y perfil
 

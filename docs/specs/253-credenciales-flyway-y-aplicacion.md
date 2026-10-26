@@ -156,11 +156,15 @@ Orden seguro en producción. Cada paso es un cambio en producción y se hace con
 
 Rollback:
 
+Si el primer `migrate` falla antes de que `afterMigrate` haya terminado correctamente alguna vez,
+`identity_app` solo tiene `CONNECT` y el código viejo no arranca con él. Antes de ejecutar el rollback,
+restaurar `DB_USERNAME=identity_owner` y `DB_PASSWORD` con la contraseña de `identity_owner`.
+
 - **A un commit posterior a #253:** el pipeline quita los initContainers y la app arranca sin migrar.
 - **A un commit anterior a #253:** esa versión corre Flyway en el proceso con `DB_USERNAME`
-  (`identity_app`). Como no hay migraciones pendientes, Flyway solo valida el historial, y para eso
-  le alcanza `SELECT` en `flyway_schema_history` (§8, P7). Si también se quiere volver al usuario
-  único, hay que volver los secretos de identity a `identity_owner`.
+  (`identity_app` si el callback ya terminó correctamente). Como no hay migraciones pendientes,
+  Flyway solo valida el historial, y para eso le alcanza `SELECT` en `flyway_schema_history` (§8, P7).
+  Si también se quiere volver al usuario único, hay que volver los secretos de identity a `identity_owner`.
 
 ## 8. Pruebas y validación
 
