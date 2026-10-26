@@ -61,6 +61,15 @@ def require_yq(test_method):
     return wrapper
 
 
+def secret_refs(container):
+    refs = {}
+    for entry in container["env"]:
+        ref = entry.get("valueFrom", {}).get("secretKeyRef")
+        if ref is not None:
+            refs[entry["name"]] = (ref["name"], ref["key"])
+    return refs
+
+
 class DeployConfigTest(unittest.TestCase):
     def validate(self, **overrides):
         env = {
@@ -236,17 +245,18 @@ class DeployConfigTest(unittest.TestCase):
                 self.assertFalse(any("MIGRATION" in key or key in ("SPRING_FLYWAY_USER", "SPRING_FLYWAY_PASSWORD")
                                      for key in app_env))
 
-                for entry in app.get("env", []):
-                    if "valueFrom" in entry and "secretKeyRef" in entry["valueFrom"]:
-                        ref_key = entry["valueFrom"]["secretKeyRef"]["key"]
-                        self.assertFalse(
-                            ref_key.startswith("db-migration-"),
-                            f"El contenedor de la app no debe referenciar secretos del migrador: {ref_key}",
-                        )
-
-                self.assertEqual(app_env["DB_USERNAME"]["valueFrom"]["secretKeyRef"]["key"], "db-username")
-                self.assertEqual(app_env["DB_PASSWORD"]["valueFrom"]["secretKeyRef"]["key"], "db-password")
-                self.assertEqual(app_env["DATABASE_URL"]["valueFrom"]["secretKeyRef"]["key"], "database-url")
+                self.assertEqual(secret_refs(app), {
+                    "INTERNAL_API_KEY": ("identity-service-secret", "internal-api-key"),
+                    "BOOTSTRAP_SUPERADMIN_EMAIL": ("identity-service-secret", "bootstrap-superadmin-email"),
+                    "BOOTSTRAP_SUPERADMIN_USERNAME": ("identity-service-secret", "bootstrap-superadmin-username"),
+                    "BOOTSTRAP_SUPERADMIN_DISPLAY_NAME": ("identity-service-secret", "bootstrap-superadmin-display-name"),
+                    "BOOTSTRAP_SUPERADMIN_PASSWORD": ("identity-service-secret", "bootstrap-superadmin-password"),
+                    "DATABASE_URL": ("identity-service-secret", "database-url"),
+                    "DB_USERNAME": ("identity-service-secret", "db-username"),
+                    "DB_PASSWORD": ("identity-service-secret", "db-password"),
+                    "JWT_SECRET": ("identity-service-secret", "jwt-secret"),
+                    "MAIL_PASSWORD": ("identity-service-secret", "mail-password"),
+                })
 
                 if rollback == "true":
                     self.assertNotIn("initContainers", pod)
@@ -267,15 +277,11 @@ class DeployConfigTest(unittest.TestCase):
                     )
                     self.assertEqual({entry["name"] for entry in migrate["env"]},
                                      {"SPRING_FLYWAY_URL", "SPRING_FLYWAY_USER", "SPRING_FLYWAY_PASSWORD"})
-                    self.assertEqual({entry["valueFrom"]["secretKeyRef"]["key"] for entry in migrate["env"]},
-                                     {"database-url", "db-migration-username", "db-migration-password"})
-                    for entry in migrate.get("env", []):
-                        ref_key = entry["valueFrom"]["secretKeyRef"]["key"]
-                        self.assertIn(
-                            ref_key,
-                            ("database-url", "db-migration-username", "db-migration-password"),
-                            f"migrate sólo debe referenciar database-url o db-migration-*: {ref_key}",
-                        )
+                    self.assertEqual(secret_refs(migrate), {
+                        "SPRING_FLYWAY_URL": ("identity-service-secret", "database-url"),
+                        "SPRING_FLYWAY_USER": ("identity-service-secret", "db-migration-username"),
+                        "SPRING_FLYWAY_PASSWORD": ("identity-service-secret", "db-migration-password"),
+                    })
 
     def test_validacion_antes_de_render_y_apply(self):
         workflow = WORKFLOW.read_text()
