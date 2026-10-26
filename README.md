@@ -6,7 +6,7 @@ Microservicio Spring Boot de identidad y autenticacion, respaldado por PostgreSQ
 
 Para desarrollo, cada integrante del equipo puede ejecutar la aplicacion y
 PostgreSQL con Docker Compose siguiendo esta guia. En el entorno desplegado
-(EKS, namespace `tds-group-2`) la base es un PostgreSQL de Neon; ver
+(EKS, namespace `tds-group-2`) la base es PostgreSQL en Amazon RDS; ver
 [Despliegue en Kubernetes](#despliegue-en-kubernetes).
 
 ## Como levantar el proyecto localmente
@@ -103,6 +103,60 @@ automaticamente y sin dejar un historial claro.
 
 Una migracion que ya fue aplicada no debe editarse. Para cambiar el esquema se
 crea un archivo nuevo con la siguiente version (`V2__...sql`, `V3__...sql`, etc.).
+
+### Roles y credenciales de PostgreSQL (#253)
+
+Flyway usa `identity_owner`, dueño de `identity_db`, del esquema `public` y de
+sus objetos. No es superusuario ni puede crear bases o roles. La aplicación usa
+`identity_app`: puede conectarse, usar `public`, hacer `SELECT`, `INSERT`,
+`UPDATE`, `DELETE` y locks de filas en las tablas, y `USAGE`/`SELECT` en secuencias.
+No tiene DDL, `TEMP`, administración de roles ni propiedad de objetos. Excepciones:
+`admin_audit_logs` solo permite `SELECT`/`INSERT`, y `flyway_schema_history` solo
+`SELECT`. Ninguna tabla permite `TRUNCATE`, `REFERENCES` ni `TRIGGER`.
+
+Flyway tiene `public` como esquema explícito y lo crea si falta.
+El callback `afterMigrate__application_permissions.sql` revoca y vuelve a dar esa
+lista después de cada ejecución de Flyway, incluso sin versiones pendientes.
+Cubre una base existente y las tablas/secuencias de migraciones futuras. Falla
+antes de revocar si el rol no existe o coincide con el migrador. El placeholder
+`spring.flyway.placeholders.application_role` vale `identity_app` por defecto.
+Los triggers de V13 conservan la protección de auditoría también para el dueño;
+la aplicación además carece de permisos para mutar los logs o desactivar triggers.
+
+| Variable | Local/CI | Kubernetes |
+|---|---|---|
+| `DATABASE_URL` o `DB_HOST`/`DB_PORT`/`DB_NAME` | Conexión de la aplicación; Flyway deriva la misma URL | `DATABASE_URL` en la app; `SPRING_FLYWAY_URL` en `migrate` |
+| `DB_USERNAME` / `DB_PASSWORD` | Credenciales de `identity_app` | Solo contenedor principal |
+| `SPRING_FLYWAY_USER` / `SPRING_FLYWAY_PASSWORD` | Credenciales de `identity_owner` | Solo initContainer `migrate` |
+| `SPRING_FLYWAY_ENABLED` | `true` por defecto | `false` en el contenedor principal |
+
+Compose usa un superusuario de desarrollo separado, `identity_admin`, y ejecuta
+`scripts/postgres/init-roles.sql` al inicializar PostgreSQL. El script es
+idempotente; crea los dos roles sin privilegios administrativos, fija un límite
+de 30 conexiones por rol (pool de la app: 10 por defecto), cede la propiedad al
+migrador y revoca permisos públicos de base/esquema. Los valores de `.env.sample`
+y los defaults del compose son exclusivamente de desarrollo. Nunca usar el
+administrador en la aplicación ni guardar credenciales reales en Git o logs.
+
+Para conservar un volumen anterior, actualizar las variables de desarrollo de
+`.env` al par de roles y recrear el contenedor de PostgreSQL para montar el script.
+Después ejecutarlo como el superusuario **actual del volumen** (por ejemplo,
+`identity_user` en los volúmenes anteriores):
+
+```bash
+docker compose up -d --force-recreate postgres
+docker compose exec -T postgres psql -U <administrador-actual> -d <base-local> -f /docker-entrypoint-initdb.d/10-init-roles.sql
+docker compose up --build --wait
+```
+
+El script también transfiere los objetos existentes a `identity_owner`. Si no se
+necesitan conservar datos, recrear con `docker compose down -v` y
+`docker compose up --build --wait` (borra datos y volúmenes locales).
+
+Fuera de Docker, exportar `SPRING_FLYWAY_USER` y `SPRING_FLYWAY_PASSWORD` en el
+entorno del proceso, además de las variables de conexión de la app, antes de
+usar `./mvnw spring-boot:run` o los tests de integración. No configurar un usuario
+Flyway vacío: en Boot 4.1 genera una conexión con usuario vacío.
 
 ### Uso diario
 
@@ -398,9 +452,13 @@ docker compose up -d postgres
 ./mvnw verify -DskipUnitTests=true   # solo integration tests
 ```
 
-Por defecto la conexion apunta a `localhost:5432` con las credenciales del
-servicio `postgres`. Se puede sobrescribir con las variables `DB_HOST`,
-`DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` (o `DATABASE_URL`).
+Por defecto la aplicación conecta a `localhost:5432` como `identity_app`.
+Exportar `SPRING_FLYWAY_USER`/`SPRING_FLYWAY_PASSWORD` del migrador y las variables
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` (o `DATABASE_URL`).
+Toda la suite de integración usa el rol restringido. Las pruebas que preparan
+esquemas o triggers usan la conexión de Flyway únicamente para ese DDL. Failsafe
+conserva hasta ocho contextos de Spring en caché para no agotar las 30 conexiones
+del rol con los pools acumulados.
 
 ### Lint y formato
 
@@ -477,13 +535,20 @@ y los aplica un docente.
 - **Imagen**: `172786533418.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/identity-service:latest`
   con `imagePullPolicy: Always`; el pipeline además pushea el SHA del commit como tag.
 - **Base de datos**: PostgreSQL 18 en Amazon RDS (`tds-group-2-db`, privada,
-  en la VPC del cluster), base `identity_db` con el rol `identity_owner`
-  ([udesa-x#254](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/254-migracion-rds.md)).
-  La conexión llega por `DATABASE_URL`, `DB_USERNAME` y `DB_PASSWORD`, los tres
-  como GitHub Secrets. Flyway aplica las migraciones al arrancar. La URL usa
-  `sslmode=verify-full`: además de cifrar, la app comprueba que el servidor es
-  la instancia RDS, contra las CA de us-east-2 que la imagen trae en
-  `/app/certs/rds-us-east-2-bundle.pem` (`config/rds/` en el repo):
+  en la VPC del cluster), base `identity_db` con dos usuarios: `identity_owner`
+  (dueño del esquema y objetos, usado por el initContainer `migrate`) e `identity_app`
+  (restringido, usado por la aplicación)
+  ([udesa-x#254](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/254-migracion-rds.md) y
+  [udesa-x#253](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/253-credenciales-flyway-y-aplicacion.md)).
+  `DATABASE_URL`, `DB_USERNAME` y `DB_PASSWORD` son GitHub Secrets de la app
+  (`identity_app`). `DB_MIGRATION_USERNAME` y `DB_MIGRATION_PASSWORD` son los del
+  migrador (`identity_owner`): el Secret suma `db-migration-username` y
+  `db-migration-password`, referenciados solo por el initContainer `migrate`.
+  La aplicación recibe `SPRING_FLYWAY_ENABLED=false`. El administrador de RDS
+  nunca llega a ninguno de los contenedores. La URL usa `sslmode=verify-full`:
+  además de cifrar, comprueba que el servidor es la instancia RDS, contra las CA
+  de us-east-2 que la imagen trae en `/app/certs/rds-us-east-2-bundle.pem`
+  (`config/rds/` en el repo):
 
   ```text
   jdbc:postgresql://tds-group-2-db.cze2woweg3po.us-east-2.rds.amazonaws.com:5432/identity_db?sslmode=verify-full&sslrootcert=/app/certs/rds-us-east-2-bundle.pem
@@ -497,7 +562,7 @@ y los aplica un docente.
   `MAIL_PASSWORD`.
 - **Media**: S3 (bucket `tds-group-2-assets`, prefijo `identity/`) con
   credenciales de IRSA a través del ServiceAccount `tds-group-2-s3-sa`.
-- **Probes**: `startupProbe` TCP de hasta 150 s (Spring + Flyway tardan ~1 min
+- **Probes**: `startupProbe` TCP de hasta 150 s (el proceso de Spring tarda ~1 min
   con 0.5 CPU), liveness TCP y readiness sobre `/actuator/health` con
   `timeoutSeconds: 3`.
 - **Recursos**: requests `100m / 128Mi`, limits `500m / 512Mi`, con
@@ -506,6 +571,51 @@ y los aplica un docente.
 
 Cada cambio futuro del esquema debe agregarse como una nueva migracion (`V2__...sql`,
 `V3__...sql`, etc.); una migracion ya aplicada no se edita.
+
+### Migración, rollout y rollback (#253)
+
+`migrate` usa la misma imagen y jar que la app, incluyendo la migración Java V11
+que depende de Spring. Su comando es:
+
+```bash
+java -Dloader.main=com.udesax.identity_migration.MigrationApplication -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher
+```
+
+Carga la autoconfiguración de DataSource y Flyway y las mismas propiedades
+`spring.flyway.*`, ubicaciones, placeholders y callbacks. No escanea componentes:
+no inicia web, JPA, schedulers, reconciliadores, bootstrap, mail ni S3. Cierra el
+contexto y sale 0 al terminar; una falla sale con error y queda en los logs.
+El deploy valida secretos faltantes y usuarios iguales antes de aplicar
+manifiestos. Ante fallo, muestra logs tanto de la app como de `migrate`.
+
+**Orden seguro en producción; cada paso requiere autorización explícita:**
+
+1. Crear `identity_app` en RDS: mergear la unidad de `udesa-x#253`, cargar `IDENTITY_APP_DB_PASSWORD` en
+   `udesa-x` y correr `RDS - preparar bases`.
+2. En identity-service, cargar únicamente `DB_MIGRATION_USERNAME=identity_owner` y `DB_MIGRATION_PASSWORD`
+   con el valor de `IDENTITY_DB_PASSWORD`; el código viejo en ejecución los ignora y sigue usando
+   `DB_USERNAME`/`DB_PASSWORD` (`identity_owner`).
+3. Mergear el PR de identity-service. El deploy automático frena en la validación de credenciales
+   porque `DB_USERNAME` todavía es igual a `DB_MIGRATION_USERNAME`, por lo que no aplica manifiestos y
+   el pod viejo sigue arriba.
+4. Cambiar en identity-service los secretos `DB_USERNAME=identity_app` y `DB_PASSWORD` con el valor de
+   `IDENTITY_APP_DB_PASSWORD`, y correr el workflow Deploy a mano (`workflow_dispatch`, sha vacío).
+   El initContainer `migrate` ejecuta las migraciones y concede permisos como `identity_owner`, y el
+   contenedor de la aplicación arranca como `identity_app`.
+5. Verificar rollout y logs de `migrate` y de la app; smoke de autenticación, perfil y auditoría; desde
+   un pod temporal con `psql` como `identity_app`, comprobar que `CREATE TABLE` se rechaza por
+   privilegios. Registrar esa evidencia después del merge; la validación del entorno desplegado de CA.7
+   queda pendiente.
+
+En un rollback el pipeline quita los initContainers y no exige secretos del
+migrador. Una versión posterior a #253 arranca sin Flyway; una anterior usa
+`identity_app` si `afterMigrate` ya terminó correctamente, para validar el historial
+ya actualizado, con `SELECT` en `flyway_schema_history` y sin migraciones pendientes.
+Si se vuelve también al usuario único, hay que restaurar los secretos a `identity_owner`.
+
+Si el primer `migrate` falla antes de que `afterMigrate` haya terminado correctamente alguna vez,
+`identity_app` solo tiene `CONNECT` y el código viejo no arranca con él. Antes de ejecutar el rollback,
+restaurar `DB_USERNAME=identity_owner` y `DB_PASSWORD` con la contraseña de `identity_owner`.
 
 ## API de cuenta y perfil
 

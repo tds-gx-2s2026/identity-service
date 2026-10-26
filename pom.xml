@@ -229,6 +229,9 @@
 					<systemPropertyVariables>
 						<app.deletion.reconcile-enabled>false</app.deletion.reconcile-enabled>
 						<app.privacy.reconcile-enabled>false</app.privacy.reconcile-enabled>
+						<!-- Cada contexto cacheado retiene un pool. Liberarlos antes de
+						     agotar las 30 conexiones del rol restringido de Compose. -->
+						<spring.test.context.cache.maxSize>8</spring.test.context.cache.maxSize>
 					</systemPropertyVariables>
 					<includes>
 						<include>**/*Test.java</include>

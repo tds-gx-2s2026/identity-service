@@ -18,6 +18,39 @@ spec:
         app: identity-service
     spec:
       serviceAccountName: tds-group-2-s3-sa
+      initContainers:
+        - name: migrate
+          image: 172786533418.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/identity-service:latest
+          imagePullPolicy: Always
+          command:
+            - java
+            - -Dloader.main=com.udesax.identity_migration.MigrationApplication
+            - -cp
+            - /app/app.jar
+            - org.springframework.boot.loader.launch.PropertiesLauncher
+          env:
+            - name: SPRING_FLYWAY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: database-url
+            - name: SPRING_FLYWAY_USER
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: db-migration-username
+            - name: SPRING_FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: db-migration-password
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
       containers:
         - name: identity-service
           image: 172786533418.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/identity-service:latest
@@ -26,6 +59,8 @@ spec:
             - containerPort: 8080
               name: http
           env:
+            - name: SPRING_FLYWAY_ENABLED
+              value: "false"
             - name: INTERNAL_API_KEY
               valueFrom:
                 secretKeyRef:

@@ -39,6 +39,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -81,6 +82,9 @@ class AdminAuditIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    Flyway flyway;
 
     @Autowired
     MockMvc mvc;
@@ -200,11 +204,14 @@ class AdminAuditIntegrationTest {
                 """, Long.class, actorId);
 
         assertThatThrownBy(() -> jdbc.update("UPDATE admin_audit_logs SET detail = 'alterado' WHERE id = ?", id))
-                .hasMessageContaining("Los logs de auditoría son inmutables");
+                .rootCause()
+                .hasMessageContaining("permission denied for table admin_audit_logs");
         assertThatThrownBy(() -> jdbc.update("DELETE FROM admin_audit_logs WHERE id = ?", id))
-                .hasMessageContaining("Los logs de auditoría son inmutables");
+                .rootCause()
+                .hasMessageContaining("permission denied for table admin_audit_logs");
         assertThatThrownBy(() -> jdbc.execute("TRUNCATE admin_audit_logs"))
-                .hasMessageContaining("Los logs de auditoría son inmutables");
+                .rootCause()
+                .hasMessageContaining("permission denied for table admin_audit_logs");
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM admin_audit_logs WHERE actor_id = ?", Long.class, actorId))
                 .isEqualTo(1);
@@ -316,14 +323,15 @@ class AdminAuditIntegrationTest {
     @Test
     void siLaAccionFallaAlConfirmarNoQuedaRegistroHuerfano() throws Exception {
         String token = login(superadmin);
+        JdbcTemplate migrationJdbc = new JdbcTemplate(flyway.getConfiguration().getDataSource());
         try {
-            jdbc.execute("""
+            migrationJdbc.execute("""
                     CREATE FUNCTION reject_audit_action_commit() RETURNS trigger LANGUAGE plpgsql AS $$
                     BEGIN
                         RAISE EXCEPTION 'No se pudo confirmar la acción' USING ERRCODE = '23514';
                     END; $$
                     """);
-            jdbc.execute("""
+            migrationJdbc.execute("""
                     CREATE CONSTRAINT TRIGGER reject_audit_action_commit AFTER UPDATE ON users
                     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
                     WHEN (NEW.id = '%s'::uuid) EXECUTE FUNCTION reject_audit_action_commit()
@@ -340,8 +348,8 @@ class AdminAuditIntegrationTest {
                             student.getId()))
                     .isZero();
         } finally {
-            jdbc.execute("DROP TRIGGER IF EXISTS reject_audit_action_commit ON users");
-            jdbc.execute("DROP FUNCTION IF EXISTS reject_audit_action_commit()");
+            migrationJdbc.execute("DROP TRIGGER IF EXISTS reject_audit_action_commit ON users");
+            migrationJdbc.execute("DROP FUNCTION IF EXISTS reject_audit_action_commit()");
         }
     }
 

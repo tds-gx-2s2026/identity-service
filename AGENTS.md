@@ -33,6 +33,12 @@ own persistence. Do not bypass these boundaries.
 
 Flyway owns schema evolution. Never edit an applied migration; add the next
 versioned migration. Hibernate validates the schema and must not mutate it.
+Flyway uses its own `identity_owner` credentials; normal application connections use
+`identity_app`, which has data privileges and no DDL or object ownership. Locally
+and in CI, supply `SPRING_FLYWAY_USER`/`SPRING_FLYWAY_PASSWORD` separately. In
+Kubernetes only the `migrate` initContainer receives them, and the application
+starts with `SPRING_FLYWAY_ENABLED=false`. The `afterMigrate` SQL callback converges
+application privileges, including existing and future tables and sequences.
 Keep secrets and environment-specific credentials outside Git.
 
 ## Authentication and security
