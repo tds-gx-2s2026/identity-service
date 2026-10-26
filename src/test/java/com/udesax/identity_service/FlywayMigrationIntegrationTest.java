@@ -15,9 +15,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Tag("integration")
 class FlywayMigrationIntegrationTest {
 
-    // El Postgres lo provee el entorno (servicio `postgres` de docker-compose). Leemos
-    // la conexion de las mismas variables que usa la app; los defaults apuntan al compose
-    // local. Este test es dueño de su esquema: lo borra y lo recrea en cada caso.
+    // El Postgres lo provee el entorno (servicio `postgres` de docker-compose).
+    // La app usa DB_* y el reset usa SPRING_FLYWAY_* del migrador. Los defaults
+    // apuntan al compose local. Cada caso borra y recrea su esquema.
     private static String jdbcUrl() {
         String explicit = System.getenv("DATABASE_URL");
         if (explicit != null && !explicit.isBlank()) {
@@ -29,11 +29,11 @@ class FlywayMigrationIntegrationTest {
     }
 
     private static String dbUsername() {
-        return envOrDefault("DB_USERNAME", "identity_user");
+        return envOrDefault("DB_USERNAME", "identity_app");
     }
 
     private static String dbPassword() {
-        return envOrDefault("DB_PASSWORD", "identity_pass");
+        return envOrDefault("DB_PASSWORD", "identity_app_dev");
     }
 
     private static String envOrDefault(String key, String fallback) {
@@ -43,7 +43,10 @@ class FlywayMigrationIntegrationTest {
 
     @BeforeEach
     void resetSchema() throws Exception {
-        try (var connection = DriverManager.getConnection(jdbcUrl(), dbUsername(), dbPassword());
+        try (var connection = DriverManager.getConnection(
+                        jdbcUrl(),
+                        envOrDefault("SPRING_FLYWAY_USER", "identity_owner"),
+                        envOrDefault("SPRING_FLYWAY_PASSWORD", "identity_owner_dev"));
                 var statement = connection.createStatement()) {
             statement.execute("DROP SCHEMA public CASCADE");
             statement.execute("CREATE SCHEMA public");
