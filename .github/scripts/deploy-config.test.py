@@ -2,29 +2,63 @@
 """Prueba los bloques reales del workflow con credenciales ficticias, sin AWS."""
 import json
 import os
-import shutil
-import tempfile
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/deploy.yml"
 
 
-def run_block(name):
+def step_lines(name):
     lines = WORKFLOW.read_text().splitlines()
     start = lines.index("      - name: " + name)
-    block = []
-    collecting = False
+    step = []
     for line in lines[start + 1:]:
         if line.startswith("      - name:"):
             break
+        step.append(line)
+    return step
+
+
+def step_env(name):
+    lines = step_lines(name)
+    env_vars = {}
+    collecting = False
+    for line in lines:
+        if line == "        env:":
+            collecting = True
+            continue
+        if collecting:
+            if line.startswith("        run:") or not line.startswith("          "):
+                break
+            key, val = line.strip().split(":", 1)
+            env_vars[key.strip()] = val.strip()
+    return env_vars
+
+
+def run_block(name):
+    lines = step_lines(name)
+    block = []
+    collecting = False
+    for line in lines:
         if line == "        run: |":
             collecting = True
         elif collecting:
             block.append(line[10:])
     return "\n".join(block)
+
+
+def require_yq(test_method):
+    def wrapper(self, *args, **kwargs):
+        if not shutil.which("yq"):
+            if os.environ.get("CI") == "true":
+                self.fail("yq no está instalado en entorno CI (CI=true)")
+            self.skipTest("yq no está instalado")
+        return test_method(self, *args, **kwargs)
+    return wrapper
 
 
 class DeployConfigTest(unittest.TestCase):
@@ -65,7 +99,106 @@ class DeployConfigTest(unittest.TestCase):
         self.assertEqual(self.validate(IS_ROLLBACK="true", DB_MIGRATION_USERNAME="",
                                        DB_MIGRATION_PASSWORD="").returncode, 0)
 
-    @unittest.skipUnless(shutil.which("yq"), "yq no está instalado")
+    def test_mapeo_env_secrets(self):
+        complete_env = step_env("Completar el Secret y el Deployment")
+        expected_secrets = {
+            "DATABASE_URL": "${{ secrets.DATABASE_URL }}",
+            "DB_USERNAME": "${{ secrets.DB_USERNAME }}",
+            "DB_PASSWORD": "${{ secrets.DB_PASSWORD }}",
+            "DB_MIGRATION_USERNAME": "${{ secrets.DB_MIGRATION_USERNAME }}",
+            "DB_MIGRATION_PASSWORD": "${{ secrets.DB_MIGRATION_PASSWORD }}",
+            "JWT_SECRET": "${{ secrets.JWT_SECRET }}",
+            "MAIL_PASSWORD": "${{ secrets.MAIL_PASSWORD }}",
+            "INTERNAL_API_KEY": "${{ secrets.INTERNAL_API_KEY }}",
+            "BOOTSTRAP_SUPERADMIN_EMAIL": "${{ secrets.BOOTSTRAP_SUPERADMIN_EMAIL }}",
+            "BOOTSTRAP_SUPERADMIN_USERNAME": "${{ secrets.BOOTSTRAP_SUPERADMIN_USERNAME }}",
+            "BOOTSTRAP_SUPERADMIN_DISPLAY_NAME": "${{ secrets.BOOTSTRAP_SUPERADMIN_DISPLAY_NAME }}",
+            "BOOTSTRAP_SUPERADMIN_PASSWORD": "${{ secrets.BOOTSTRAP_SUPERADMIN_PASSWORD }}",
+        }
+        for key, expected_val in expected_secrets.items():
+            self.assertEqual(
+                complete_env.get(key),
+                expected_val,
+                f"El mapeo env: de {key} en 'Completar el Secret y el Deployment' debe ser {expected_val}",
+            )
+
+        validate_env = step_env("Validar credenciales de base")
+        for key in ("DATABASE_URL", "DB_USERNAME", "DB_PASSWORD",
+                    "DB_MIGRATION_USERNAME", "DB_MIGRATION_PASSWORD"):
+            self.assertEqual(
+                validate_env.get(key),
+                f"${{{{ secrets.{key} }}}}",
+                f"El mapeo env: de {key} en 'Validar credenciales de base' debe ser ${{{{ secrets.{key} }}}}",
+            )
+
+    @require_yq
+    def test_render_secret(self):
+        secret_vars = {
+            "DATABASE_URL": "jdbc:postgresql://test.invalid:5432/identity_db",
+            "DB_USERNAME": "unique_app_user",
+            "DB_PASSWORD": "unique_app_password",
+            "DB_MIGRATION_USERNAME": "unique_migration_user",
+            "DB_MIGRATION_PASSWORD": "unique_migration_password",
+            "JWT_SECRET": "unique_jwt_secret",
+            "MAIL_PASSWORD": "unique_mail_password",
+            "INTERNAL_API_KEY": "unique_internal_api_key",
+            "BOOTSTRAP_SUPERADMIN_EMAIL": "unique_admin@example.com",
+            "BOOTSTRAP_SUPERADMIN_USERNAME": "unique_admin_user",
+            "BOOTSTRAP_SUPERADMIN_DISPLAY_NAME": "Unique Admin Name",
+            "BOOTSTRAP_SUPERADMIN_PASSWORD": "unique_admin_password",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": directory, **secret_vars}
+            script = run_block("Completar el Secret y el Deployment")
+            secret_script = script.split("CONFIG_HASH=")[0]
+            subprocess.run(
+                ["bash", "-eu", "-o", "pipefail", "-c", secret_script],
+                env=env,
+                cwd=ROOT,
+                check=True,
+            )
+            secret_file = Path(directory) / "secret.yaml"
+            self.assertTrue(secret_file.exists(), "secret.yaml debe ser generado")
+
+            rendered = subprocess.run(
+                ["yq", "-o=json"],
+                text=True,
+                capture_output=True,
+                input=secret_file.read_text(),
+                check=True,
+            )
+            secret_json = json.loads(rendered.stdout)
+            string_data = secret_json.get("stringData", {})
+
+            expected_mapping = {
+                "database-url": secret_vars["DATABASE_URL"],
+                "db-username": secret_vars["DB_USERNAME"],
+                "db-password": secret_vars["DB_PASSWORD"],
+                "db-migration-username": secret_vars["DB_MIGRATION_USERNAME"],
+                "db-migration-password": secret_vars["DB_MIGRATION_PASSWORD"],
+                "jwt-secret": secret_vars["JWT_SECRET"],
+                "mail-password": secret_vars["MAIL_PASSWORD"],
+                "internal-api-key": secret_vars["INTERNAL_API_KEY"],
+                "bootstrap-superadmin-email": secret_vars["BOOTSTRAP_SUPERADMIN_EMAIL"],
+                "bootstrap-superadmin-username": secret_vars["BOOTSTRAP_SUPERADMIN_USERNAME"],
+                "bootstrap-superadmin-display-name": secret_vars["BOOTSTRAP_SUPERADMIN_DISPLAY_NAME"],
+                "bootstrap-superadmin-password": secret_vars["BOOTSTRAP_SUPERADMIN_PASSWORD"],
+            }
+            for key, expected_val in expected_mapping.items():
+                self.assertEqual(
+                    string_data.get(key),
+                    expected_val,
+                    f"La clave '{key}' en secret.yaml debe contener '{expected_val}', pero fue '{string_data.get(key)}'",
+                )
+
+            for var_name in secret_vars:
+                self.assertIn(
+                    f"${{{var_name}}}",
+                    secret_script,
+                    f"El comando envsubst debe listar ${{{var_name}}} para que no se pierda la sustitución",
+                )
+
+    @require_yq
     def test_render_deploy_rollback_y_manifiesto_pre253(self):
         source = subprocess.run(["yq", "-o=json", ".", "k8s/deployment.yaml"],
                                 cwd=ROOT, capture_output=True, text=True, check=True)
@@ -89,7 +222,9 @@ class DeployConfigTest(unittest.TestCase):
                                           input=(Path(directory) / "deployment.yaml").read_text(), check=True)
                 result = json.loads(rendered.stdout)
                 pod = result["spec"]["template"]["spec"]
+                self.assertNotIn("envFrom", pod)
                 app = pod["containers"][0]
+                self.assertNotIn("envFrom", app)
                 self.assertEqual(app["image"], "fake.invalid/identity:" + "a" * 40)
                 self.assertEqual(result["spec"]["template"]["metadata"]["annotations"]["checksum/config"],
                                  "fictitious-hash")
@@ -100,24 +235,68 @@ class DeployConfigTest(unittest.TestCase):
                     self.assertEqual(app_env["SPRING_FLYWAY_ENABLED"]["value"], "false")
                 self.assertFalse(any("MIGRATION" in key or key in ("SPRING_FLYWAY_USER", "SPRING_FLYWAY_PASSWORD")
                                      for key in app_env))
+
+                for entry in app.get("env", []):
+                    if "valueFrom" in entry and "secretKeyRef" in entry["valueFrom"]:
+                        ref_key = entry["valueFrom"]["secretKeyRef"]["key"]
+                        self.assertFalse(
+                            ref_key.startswith("db-migration-"),
+                            f"El contenedor de la app no debe referenciar secretos del migrador: {ref_key}",
+                        )
+
+                self.assertEqual(app_env["DB_USERNAME"]["valueFrom"]["secretKeyRef"]["key"], "db-username")
+                self.assertEqual(app_env["DB_PASSWORD"]["valueFrom"]["secretKeyRef"]["key"], "db-password")
+                self.assertEqual(app_env["DATABASE_URL"]["valueFrom"]["secretKeyRef"]["key"], "database-url")
+
                 if rollback == "true":
                     self.assertNotIn("initContainers", pod)
                 else:
                     migrate = pod["initContainers"][0]
+                    self.assertNotIn("envFrom", migrate)
                     self.assertEqual(migrate["name"], "migrate")
                     self.assertEqual(migrate["image"], app["image"])
-                    self.assertIn("-Dloader.main=com.udesax.identity_migration.MigrationApplication", migrate["command"])
+                    self.assertEqual(
+                        migrate["command"],
+                        [
+                            "java",
+                            "-Dloader.main=com.udesax.identity_migration.MigrationApplication",
+                            "-cp",
+                            "/app/app.jar",
+                            "org.springframework.boot.loader.launch.PropertiesLauncher",
+                        ],
+                    )
                     self.assertEqual({entry["name"] for entry in migrate["env"]},
                                      {"SPRING_FLYWAY_URL", "SPRING_FLYWAY_USER", "SPRING_FLYWAY_PASSWORD"})
                     self.assertEqual({entry["valueFrom"]["secretKeyRef"]["key"] for entry in migrate["env"]},
                                      {"database-url", "db-migration-username", "db-migration-password"})
+                    for entry in migrate.get("env", []):
+                        ref_key = entry["valueFrom"]["secretKeyRef"]["key"]
+                        self.assertIn(
+                            ref_key,
+                            ("database-url", "db-migration-username", "db-migration-password"),
+                            f"migrate sólo debe referenciar database-url o db-migration-*: {ref_key}",
+                        )
 
     def test_validacion_antes_de_render_y_apply(self):
         workflow = WORKFLOW.read_text()
         self.assertLess(workflow.index("- name: Validar credenciales de base"),
-                        workflow.index("- name: Completar el Secret"))
+                        workflow.index("- name: Completar el Secret y el Deployment"))
         self.assertLess(workflow.index("- name: Validar credenciales de base"),
                         workflow.index("- name: Aplicar manifests"))
+
+        step_header = []
+        for line in step_lines("Validar credenciales de base"):
+            if line.startswith("        run:"):
+                break
+            step_header.append(line.strip())
+        self.assertFalse(
+            any(line.startswith("if:") for line in step_header),
+            "El paso 'Validar credenciales de base' no debe tener cláusula if: a nivel step",
+        )
+        self.assertFalse(
+            any(line.startswith("continue-on-error:") for line in step_header),
+            "El paso 'Validar credenciales de base' no debe tener continue-on-error:",
+        )
 
 
 if __name__ == "__main__":
