@@ -80,6 +80,7 @@ jobs:
         run: |
           .github/scripts/coverage-badge.test.sh
           .github/scripts/jacoco-gate-coverage.test.sh
+          python3 .github/scripts/deploy-config.test.py
 
       # Reporte de cobertura SIEMPRE (tambien si el job falla): asi queda visible.
       - name: Upload coverage report
