@@ -588,20 +588,24 @@ contexto y sale 0 al terminar; una falla sale con error y queda en los logs.
 El deploy valida secretos faltantes y usuarios iguales antes de aplicar
 manifiestos. Ante fallo, muestra logs tanto de la app como de `migrate`.
 
-**Orden obligatorio en producción; cada paso requiere autorización explícita:**
+**Orden seguro en producción; cada paso requiere autorización explícita:**
 
-1. Mergear la unidad de `udesa-x#253`, cargar `IDENTITY_APP_DB_PASSWORD` en
-   `udesa-x` y correr `RDS - preparar bases` para crear `identity_app`.
-2. Cargar en identity-service `DB_MIGRATION_USERNAME=identity_owner` y
-   `DB_MIGRATION_PASSWORD` con el valor de `IDENTITY_DB_PASSWORD`; cambiar
-   `DB_USERNAME=identity_app` y `DB_PASSWORD` al valor de `IDENTITY_APP_DB_PASSWORD`.
-3. Mergear identity-service. El initContainer migra y aplica los permisos antes
-   de que la aplicación arranque. Con `Recreate`, un rol faltante en RDS deja
-   el servicio caído; crear el rol antes de cargar los secretos.
-4. Verificar rollout y logs de `migrate`; smoke de autenticación, perfil y
-   auditoría; desde un pod temporal con `psql` como `identity_app`, comprobar
-   que `CREATE TABLE` se rechaza por privilegios. Registrar esa evidencia después
-   del merge; la validación del entorno desplegado de CA.7 queda pendiente.
+1. Crear `identity_app` en RDS: mergear la unidad de `udesa-x#253`, cargar `IDENTITY_APP_DB_PASSWORD` en
+   `udesa-x` y correr `RDS - preparar bases`.
+2. En identity-service, cargar únicamente `DB_MIGRATION_USERNAME=identity_owner` y `DB_MIGRATION_PASSWORD`
+   con el valor de `IDENTITY_DB_PASSWORD`; el código viejo en ejecución los ignora y sigue usando
+   `DB_USERNAME`/`DB_PASSWORD` (`identity_owner`).
+3. Mergear el PR de identity-service. El deploy automático frena en la validación de credenciales
+   porque `DB_USERNAME` todavía es igual a `DB_MIGRATION_USERNAME`, por lo que no aplica manifiestos y
+   el pod viejo sigue arriba.
+4. Cambiar en identity-service los secretos `DB_USERNAME=identity_app` y `DB_PASSWORD` con el valor de
+   `IDENTITY_APP_DB_PASSWORD`, y correr el workflow Deploy a mano (`workflow_dispatch`, sha vacío).
+   El initContainer `migrate` ejecuta las migraciones y concede permisos como `identity_owner`, y el
+   contenedor de la aplicación arranca como `identity_app`.
+5. Verificar rollout y logs de `migrate` y de la app; smoke de autenticación, perfil y auditoría; desde
+   un pod temporal con `psql` como `identity_app`, comprobar que `CREATE TABLE` se rechaza por
+   privilegios. Registrar esa evidencia después del merge; la validación del entorno desplegado de CA.7
+   queda pendiente.
 
 En un rollback el pipeline quita los initContainers y no exige secretos del
 migrador. Una versión posterior a #253 arranca sin Flyway; una anterior usa

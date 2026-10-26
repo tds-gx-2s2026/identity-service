@@ -135,24 +135,24 @@ Cambios en identity-service:
   - un paso que valida los secretos antes de completar el Secret (D6);
   - "Logs si falló" muestra también los logs del initContainer `migrate`.
 
-Orden en producción. Cada paso es un cambio en producción y se hace con autorización explícita:
+Orden seguro en producción. Cada paso es un cambio en producción y se hace con autorización explícita:
 
-1. Mergear el PR de `udesa-x` (rol `identity_app` en `preparar-bases.sql`), cargar el secreto
-   `IDENTITY_APP_DB_PASSWORD` en `udesa-x` y correr el workflow `RDS - preparar bases`.
-2. En identity-service:
-   - `DB_MIGRATION_USERNAME=identity_owner`;
-   - `DB_MIGRATION_PASSWORD` igual a `IDENTITY_DB_PASSWORD`;
-   - `DB_USERNAME=identity_app`;
-   - `DB_PASSWORD` igual a `IDENTITY_APP_DB_PASSWORD`.
-3. Mergear el PR de identity-service. El deploy migra y da permisos en el initContainer, y la app
-   arranca con `identity_app`.
-4. Verificar:
-   - rollout en verde y logs del initContainer;
+1. Crear `identity_app` en RDS: mergear el PR de `udesa-x` (rol `identity_app` en `preparar-bases.sql`),
+   cargar el secreto `IDENTITY_APP_DB_PASSWORD` en `udesa-x` y correr el workflow `RDS - preparar bases`.
+2. En identity-service, cargar únicamente `DB_MIGRATION_USERNAME=identity_owner` y `DB_MIGRATION_PASSWORD`
+   con el valor de `IDENTITY_DB_PASSWORD`; el código viejo en ejecución los ignora y sigue usando
+   `DB_USERNAME`/`DB_PASSWORD` (`identity_owner`).
+3. Mergear el PR de identity-service. El deploy automático frena en el paso "Validar credenciales de base"
+   porque `DB_USERNAME` todavía es igual a `DB_MIGRATION_USERNAME`, por lo que no aplica manifiestos y el
+   pod viejo sigue arriba y saludable.
+4. Cambiar en identity-service los secretos `DB_USERNAME=identity_app` y `DB_PASSWORD` con el valor de
+   `IDENTITY_APP_DB_PASSWORD`, y correr el workflow Deploy a mano (`workflow_dispatch`, con el campo sha
+   vacío para tomar el último commit de main). El initContainer `migrate` ejecuta las migraciones y el
+   callback de permisos como `identity_owner`, y la app arranca como `identity_app`.
+5. Verificar:
+   - rollout en verde y logs del initContainer `migrate` y de la app;
    - smoke de autenticación, perfil y auditoría;
-   - desde un pod temporal, `psql` como `identity_app` rechaza DDL.
-
-Si el paso 3 se mergea antes que el 2, el deploy falla en la validación de secretos y el pod que
-funciona sigue arriba.
+   - desde un pod temporal, `psql` como `identity_app` comprueba el rechazo de DDL.
 
 Rollback:
 
