@@ -476,10 +476,22 @@ y los aplica un docente.
 
 - **Imagen**: `172786533418.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/identity-service:latest`
   con `imagePullPolicy: Always`; el pipeline además pushea el SHA del commit como tag.
-- **Base de datos**: PostgreSQL en Neon (endpoint directo, sin pooler). La
-  conexión llega por `DATABASE_URL` (URL JDBC con `sslmode=require`),
-  `DB_USERNAME` y `DB_PASSWORD`, los tres como GitHub Secrets. Flyway aplica las
-  migraciones al arrancar.
+- **Base de datos**: PostgreSQL 18 en Amazon RDS (`tds-group-2-db`, privada,
+  en la VPC del cluster), base `identity_db` con el rol `identity_owner`
+  ([udesa-x#254](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/254-migracion-rds.md)).
+  La conexión llega por `DATABASE_URL`, `DB_USERNAME` y `DB_PASSWORD`, los tres
+  como GitHub Secrets. Flyway aplica las migraciones al arrancar. La URL usa
+  `sslmode=verify-full`: además de cifrar, la app comprueba que el servidor es
+  la instancia RDS, contra las CA de us-east-2 que la imagen trae en
+  `/app/certs/rds-us-east-2-bundle.pem` (`config/rds/` en el repo):
+
+  ```text
+  jdbc:postgresql://tds-group-2-db.cze2woweg3po.us-east-2.rds.amazonaws.com:5432/identity_db?sslmode=verify-full&sslrootcert=/app/certs/rds-us-east-2-bundle.pem
+  ```
+
+  El bundle sale de `https://truststore.pki.rds.amazonaws.com/us-east-2/us-east-2-bundle.pem`.
+  `RdsCaBundleTest` falla si deja de incluir la CA vigente de la instancia
+  (`rds-ca-rsa4096-g1`) o si incluye CA de otras regiones.
 - **SMTP**: Gmail (`smtp.gmail.com:587`, STARTTLS) con la cuenta
   `tds.g2.2s2026.noreply@gmail.com`; la App Password va en el GitHub Secret
   `MAIL_PASSWORD`.
