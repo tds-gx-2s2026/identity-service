@@ -523,6 +523,35 @@ que corren en el job unit de cada PR.
 mergear (**Settings → Branches** en GitHub; requiere permisos de admin de la
 organizacion y no lo resuelve el workflow por si solo).
 
+## Observabilidad (#288)
+
+Apagada por defecto: sólo `OTEL_ENABLED=true` crea los SDKs y exporta por
+OTLP HTTP/protobuf. Sigue el [ADR 0009 de udesa-x](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/adr/0009-observabilidad-en-grafana-cloud.md).
+Usa observaciones nativas de Spring MVC/RestTemplate y Micrometer Tracing con
+bridge OTel, sin Java agent. JDBC registra ejecuciones sin capturar SQL ni
+parámetros; evita incorporar la librería JDBC de OTel, publicada sólo como alpha.
+
+Variables: `OTEL_EXPORTER_OTLP_ENDPOINT` (base HTTPS sin credenciales, query ni
+fragmento), `OTEL_EXPORTER_OTLP_AUTHORIZATION` (`Basic <base64>`),
+`OTEL_TRACES_SAMPLER_ARG` (0–1, default 1), `OTEL_DEPLOYMENT_ENVIRONMENT`
+(default `production`) y `APP_VERSION` (default `unknown`). Configuración inválida
+con telemetría habilitada impide arrancar sin imprimir sus valores. El deploy
+inyecta endpoint y autorización desde Secret; nunca se versionan credenciales.
+
+Emite spans SERVER/CLIENT y PostgreSQL correlacionados por W3C TraceContext,
+sin baggage; contador `http.server.requests` e histograma
+`http.server.request.duration` en segundos por método, plantilla y status.
+Reemplaza el timer HTTP exportable de Micrometer para evitar colisiones.
+Los 401/403 previos a MVC usan `unmatched`; `/actuator/health` queda excluido.
+Los logs son JSON a stdout y, cuando está habilitado, OTLP con contexto de trace.
+Stdout conserva el diagnóstico que ya imprimía `main`, sin saneado adicional; queda dentro del cluster y nunca debe enviarse a Grafana por scraping; lo que sale por OTLP está saneado.
+Por OTLP sólo se registra la plantilla del mensaje de la aplicación, sin argumentos,
+MDC arbitrario ni excepción. Los mensajes de terceros usan `Framework log` para
+descartar datos ya interpolados (por ejemplo errores JDBC). SQL a stdout está desactivado.
+`X-Request-Id` acepta UUIDs, se devuelve y propaga a los servicios salientes.
+Colas de 512, lotes de 64, timeout de 3 s y cierre total acotado a 5 s;
+una caída del destino pierde telemetría sin afectar el request de negocio.
+
 ## Despliegue en Kubernetes
 
 El servicio corre en el cluster EKS `tds-cluster` (namespace `tds-group-2`). Los
