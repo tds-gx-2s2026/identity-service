@@ -96,6 +96,7 @@ class AccountDeletionIntegrationTest {
         registry.add("app.deletion.reconcile-enabled", () -> "false");
         registry.add("app.social-service.base-url", () -> "http://localhost:8001");
         registry.add("app.post-service.base-url", () -> "http://localhost:3000");
+        registry.add("app.messaging-service.base-url", () -> "http://localhost:8010");
         registry.add("internal.api-key", () -> "test-internal-key");
     }
 
@@ -151,8 +152,8 @@ class AccountDeletionIntegrationTest {
         // Act
         accountDeletionService.deleteAccountWithPropagation(user.getId(), PASSWORD);
 
-        // Assert: Both services were attempted (first social failed, then post was still called)
-        verify(restTemplate, times(2))
+        // Assert: every destination was attempted (social failed, post and messaging were still called)
+        verify(restTemplate, times(3))
                 .postForEntity(
                         org.mockito.ArgumentMatchers.contains("/internal/users/" + user.getId() + "/deleted"),
                         org.mockito.ArgumentMatchers.any(),
@@ -244,19 +245,26 @@ class AccountDeletionIntegrationTest {
         User user1 = createDeletedUser("user1@example.com");
         User user2 = createDeletedUser("user2@example.com");
         User user3 = createDeletedUser("user3@example.com");
+        User user4 = createDeletedUser("user4@example.com");
 
         // User1: both null (fully pending)
         // User2: social done, post pending
         propagationMarker.markSocialPropagated(user2.getId());
-        // User3: both done (nothing to reconcile)
+        // User3: every destination done (nothing to reconcile)
         propagationMarker.markSocialPropagated(user3.getId());
         propagationMarker.markPostPropagated(user3.getId());
+        propagationMarker.markMessagingPropagated(user3.getId());
+        // User4: only messaging pending (#135)
+        propagationMarker.markSocialPropagated(user4.getId());
+        propagationMarker.markPostPropagated(user4.getId());
 
         // Act
         List<User> pending = userRepository.findByStatusAndPropagationIncomplete(AccountStatus.DELETED);
 
-        // Assert: Only user1 and user2 are selected (both have at least one null)
-        assertThat(pending).extracting(User::getId).containsExactlyInAnyOrder(user1.getId(), user2.getId());
+        // Assert: user1, user2 and user4 are selected (each has at least one null)
+        assertThat(pending)
+                .extracting(User::getId)
+                .containsExactlyInAnyOrder(user1.getId(), user2.getId(), user4.getId());
 
         List<UUID> ids = pending.stream().map(User::getId).toList();
         assertThat(ids).doesNotContain(user3.getId());

@@ -45,4 +45,12 @@ public class DeletionPropagationMarker {
         user.setPostPropagatedAt(Instant.now());
         userRepository.save(user);
     }
+
+    /** Marks messaging propagation (udesa-x#135) as successful in its own transaction. */
+    @Transactional
+    public void markMessagingPropagated(UUID userId) {
+        User user = userRepository.findById(userId).orElseThrow(UserNotFoundException::new);
+        user.setMessagingPropagatedAt(Instant.now());
+        userRepository.save(user);
+    }
 }

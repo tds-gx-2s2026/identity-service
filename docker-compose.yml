@@ -36,6 +36,7 @@ services:
       # criterio que MAIL_HOST para alcanzar un servicio del host.
       SOCIAL_SERVICE_URL: ${SOCIAL_SERVICE_URL:-http://host.docker.internal:8001}
       POST_SERVICE_URL: ${POST_SERVICE_URL:-http://host.docker.internal:3000}
+      MESSAGING_SERVICE_URL: ${MESSAGING_SERVICE_URL:-http://host.docker.internal:8010}
       HTTP_CLIENT_CONNECT_TIMEOUT_MS: ${HTTP_CLIENT_CONNECT_TIMEOUT_MS:-1000}
       HTTP_CLIENT_READ_TIMEOUT_MS: ${HTTP_CLIENT_READ_TIMEOUT_MS:-2000}
       DELETION_RECONCILE_INTERVAL_MS: ${DELETION_RECONCILE_INTERVAL_MS:-60000}
