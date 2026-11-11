@@ -56,6 +56,18 @@ consumers keep `/auth/validate` without receiving the key. Each consumer remains
 rules in its own domain. Never trust client-controlled identity, role, ownership
 or permission data. Security-sensitive behavior must fail closed.
 
+## Observability
+
+Emit sanitized JSON to stdout even when OTLP is disabled. When enabled, OTLP must
+receive identical records. Preserve the HTTP completion contract. Other logs allow only
+`timestamp`, `level`, `service`, `msg`, `logger`, and active `trace_id`/`span_id`.
+Use application message templates without interpolation and a fixed framework
+fallback. Exceptions add only `error_type` (up to five classes, outermost first,
+joined by ` > `) and `error_code` when a cause has a safe SQLState. Never log
+arguments, arbitrary MDC, exception messages/stacks, bodies, headers, queries,
+emails, tokens or passwords. Keep SDK/transport logs excluded to avoid export
+loops. See `docs/specs/288-logs-saneados.md` and udesa-x ADR 0009.
+
 ## Social boundary
 
 `social-service` owns follows, follow requests and blocks. Identity calls it

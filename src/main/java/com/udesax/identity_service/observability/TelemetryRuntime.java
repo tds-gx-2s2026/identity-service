@@ -133,12 +133,8 @@ final class TelemetryRuntime implements AutoCloseable {
     }
 
     void emit(Map<String, Object> fields, Span span) {
-        emit(fields, fields, span);
-    }
-
-    void emit(Map<String, Object> stdoutFields, Map<String, Object> fields, Span span) {
-        stdout.accept(json(stdoutFields));
         String payload = json(fields);
+        stdout.accept(payload);
         AttributesBuilder attributes = Attributes.builder();
         fields.forEach((key, value) -> {
             if (value instanceof Boolean flag) {

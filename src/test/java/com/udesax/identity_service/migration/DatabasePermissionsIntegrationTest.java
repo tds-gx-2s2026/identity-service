@@ -312,8 +312,11 @@ class DatabasePermissionsIntegrationTest {
             assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
             assertThat(process.exitValue()).isNotZero();
             assertThat(Files.readString(output))
-                    .contains("password authentication failed")
-                    .doesNotContain("incorrect-test-password");
+                    .contains("28P01", "PSQLException")
+                    .doesNotContain(
+                            "incorrect-test-password",
+                            "password authentication failed",
+                            "Starting MigrationApplication");
         } finally {
             process.destroyForcibly();
         }
