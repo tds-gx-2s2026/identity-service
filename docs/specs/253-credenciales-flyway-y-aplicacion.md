@@ -115,7 +115,9 @@ Requisitos:
   `spring.flyway.*`, ubicaciones, placeholders y callbacks. Una prueba lo demuestra (§8, P1).
 - No levanta servidor web, JPA, schedulers, reconciliadores, el bootstrap del primer SUPERADMIN, mail
   ni S3.
-- Termina con código 0 si migró y con un código distinto de 0 si falló, con el error en el log.
+- Termina con código 0 si migró y con un código distinto de 0 si falló. El log saneado conserva
+  `logger`, `error_type` y `error_code` (SQLState), sin mensaje ni stack de la excepción, con los
+  mismos registros en stdout y OTLP según el [spec #288](288-logs-saneados.md).
 
 Sugerencia de implementación: una clase con `main` que arme un contexto de Spring Boot con solo la
 autoconfiguración de Flyway y, si hace falta, la de DataSource, lanzada con
@@ -193,6 +195,7 @@ Contra PostgreSQL real, con los tres roles del compose:
   base al día termina bien con cero migraciones aplicadas.
 - **P8, modo solo-migración:**
   - termina con código distinto de 0 ante una credencial incorrecta;
+  - el log incluye `PSQLException` y SQLState `28P01`, sin contraseña ni mensaje de la excepción;
   - no levanta beans de la aplicación (servidor web, schedulers, bootstrap).
 - **Suite existente:** todas las pruebas de integración corren con `identity_app` como usuario de la
   aplicación. `FlywayMigrationIntegrationTest` resetea el esquema con las credenciales del migrador.

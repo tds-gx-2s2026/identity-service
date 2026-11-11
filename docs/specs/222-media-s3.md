@@ -120,7 +120,8 @@ y se propaga la falla original. En una colisión no se borra: el objeto existent
 Componente `ImageCleanup` (sobre `ImageStorage`):
 - `deleteAfterCommit(String key)`: `null` → no-op. Con sincronización de transacción activa, registra el borrado para `afterCommit`; sin transacción activa, borra en el momento.
 - `deleteOnRollback(String key)`: `null` → no-op. Con sincronización activa, borra en `afterCompletion(STATUS_ROLLED_BACK)`; sin transacción activa no hace nada.
-- Toda falla del borrado se registra con `WARN` (key y causa) y **no** se propaga: la transacción ya terminó.
+- Toda falla del borrado se registra con `WARN` saneado (plantilla, logger y tipo de excepción)
+  según el [spec #288](288-logs-saneados.md) y **no** se propaga: la transacción ya terminó.
 
 Uso:
 
@@ -132,7 +133,8 @@ Uso:
 
 Consecuencias:
 - Si falla `save` o el commit, la foto anterior queda intacta y el objeto nuevo se borra.
-- Si el borrado posterior al commit falla, el objeto queda huérfano y registrado en el log. Es un riesgo aceptado, documentado en el README.
+- Si el borrado posterior al commit falla, el objeto queda huérfano y la falla queda registrada en
+  el log saneado. Es un riesgo aceptado, documentado en el README.
 
 ### R6. Errores HTTP
 

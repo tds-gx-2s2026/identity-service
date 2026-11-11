@@ -39,7 +39,8 @@ sin aceptar solicitudes que no corresponden.
   o superando el timeout**. Ninguna excepción del cliente HTTP llega al controller.
 - R2. Con `{"isPrivate": true}` no hay ninguna llamada a Social.
 - R3. Mientras Social no confirme con un 2xx, `pending_follows_sync_requested_at` queda con valor
-  y cada falla registra un `WARN` con el `userId`. Eso es lo que hace observable la reconciliación.
+  y cada falla registra un `WARN` saneado con plantilla, logger y tipo de excepción según el
+  [spec #288](288-logs-saneados.md). Eso es lo que hace observable la reconciliación.
 - R4. Un barrido periódico reintenta la aceptación de todas las cuentas pendientes hasta que
   Social responda 2xx. No hay límite de intentos (mismo criterio que #9).
 - R5. Reintentar nunca acepta solicitudes creadas mientras la cuenta volvía a ser privada: se

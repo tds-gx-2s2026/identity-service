@@ -155,6 +155,9 @@ class DeployConfigTest(unittest.TestCase):
             "BOOTSTRAP_SUPERADMIN_USERNAME": "unique_admin_user",
             "BOOTSTRAP_SUPERADMIN_DISPLAY_NAME": "Unique Admin Name",
             "BOOTSTRAP_SUPERADMIN_PASSWORD": "unique_admin_password",
+            "OTEL_ENABLED": "true",
+            "GRAFANA_OTLP_ENDPOINT": "https://telemetry.invalid/otlp",
+            "GRAFANA_OTLP_AUTHORIZATION": "Basic ZmFrZTpmYWtl",
         }
         with tempfile.TemporaryDirectory() as directory:
             env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": directory, **secret_vars}
@@ -180,6 +183,9 @@ class DeployConfigTest(unittest.TestCase):
             string_data = secret_json.get("stringData", {})
 
             expected_mapping = {
+                "otel-enabled": secret_vars["OTEL_ENABLED"],
+                "otel-endpoint": secret_vars["GRAFANA_OTLP_ENDPOINT"],
+                "otel-authorization": secret_vars["GRAFANA_OTLP_AUTHORIZATION"],
                 "database-url": secret_vars["DATABASE_URL"],
                 "db-username": secret_vars["DB_USERNAME"],
                 "db-password": secret_vars["DB_PASSWORD"],
@@ -246,6 +252,9 @@ class DeployConfigTest(unittest.TestCase):
                                      for key in app_env))
 
                 self.assertEqual(secret_refs(app), {
+                    "OTEL_ENABLED": ("identity-service-secret", "otel-enabled"),
+                    "OTEL_EXPORTER_OTLP_ENDPOINT": ("identity-service-secret", "otel-endpoint"),
+                    "OTEL_EXPORTER_OTLP_AUTHORIZATION": ("identity-service-secret", "otel-authorization"),
                     "INTERNAL_API_KEY": ("identity-service-secret", "internal-api-key"),
                     "BOOTSTRAP_SUPERADMIN_EMAIL": ("identity-service-secret", "bootstrap-superadmin-email"),
                     "BOOTSTRAP_SUPERADMIN_USERNAME": ("identity-service-secret", "bootstrap-superadmin-username"),
@@ -257,6 +266,18 @@ class DeployConfigTest(unittest.TestCase):
                     "JWT_SECRET": ("identity-service-secret", "jwt-secret"),
                     "MAIL_PASSWORD": ("identity-service-secret", "mail-password"),
                 })
+
+                for name in ("OTEL_ENABLED", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_AUTHORIZATION"):
+                    self.assertTrue(app_env[name]["valueFrom"]["secretKeyRef"]["optional"])
+                self.assertEqual(app_env["OTEL_TRACES_SAMPLER_ARG"]["value"], "1")
+                self.assertEqual(app_env["OTEL_DEPLOYMENT_ENVIRONMENT"]["value"], "production")
+                self.assertEqual(app_env["APP_VERSION"]["valueFrom"]["fieldRef"]["fieldPath"],
+                                 "metadata.labels['app.kubernetes.io/version']")
+                self.assertEqual(result["spec"]["template"]["metadata"]["labels"]["app.kubernetes.io/version"], "a" * 40)
+                self.assertEqual(app["resources"], {"requests": {"cpu": "100m", "memory": "128Mi"},
+                                                    "limits": {"cpu": "500m", "memory": "512Mi"}})
+                self.assertEqual(len(pod["containers"]), 1)
+                self.assertEqual(result["spec"]["replicas"], 1)
 
                 if rollback == "true":
                     self.assertNotIn("initContainers", pod)
@@ -282,6 +303,12 @@ class DeployConfigTest(unittest.TestCase):
                         "SPRING_FLYWAY_USER": ("identity-service-secret", "db-migration-username"),
                         "SPRING_FLYWAY_PASSWORD": ("identity-service-secret", "db-migration-password"),
                     })
+
+    def test_otel_workflow_variables(self):
+        env = step_env("Completar el Secret y el Deployment")
+        self.assertEqual(env["OTEL_ENABLED"], "${{ vars.OTEL_ENABLED || 'false' }}")
+        self.assertEqual(env["GRAFANA_OTLP_ENDPOINT"], "${{ secrets.GRAFANA_OTLP_ENDPOINT }}")
+        self.assertEqual(env["GRAFANA_OTLP_AUTHORIZATION"], "${{ secrets.GRAFANA_OTLP_AUTHORIZATION }}")
 
     def test_validacion_antes_de_render_y_apply(self):
         workflow = WORKFLOW.read_text()
