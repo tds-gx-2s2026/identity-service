@@ -1031,7 +1031,7 @@ Fran aprobó HMAC compartido el 21/09/2026: sólo Gateway recibe JWT_SECRET adem
 
 ## Feedback (#16)
 
-POST /users/me/feedback autenticado recibe content (no vacío, máximo 500), platform (ios/android) y appVersion (1–32 caracteres seguros). El propietario se deriva de la sesión. Responde 201 con id/createdAt tras persistir; 429 al superar dos reportes por usuario en una hora móvil, serializada mediante lock del usuario. Flyway V14 crea feedback_reports e índices y la app recibe privilegios por el callback existente.
+POST /users/me/feedback autenticado recibe content (no vacío, máximo 500), platform (ios/android) y appVersion (1–32 caracteres seguros). El propietario se deriva de la sesión. Responde 201 con id/createdAt tras persistir; 429 al superar dos reportes por usuario en una hora móvil, serializada mediante lock del usuario. Flyway V15 crea feedback_reports e índices y la app recibe privilegios por el callback existente.
 
 Configurar FEEDBACK_SUPPORT_RECIPIENTS como CSV de direcciones de soporte explícitamente autorizadas en GitHub Secrets. Vacío: se acepta y persiste el reporte pero su correo queda pendiente. No se infieren emails de usuarios admin. El scheduler reclama hasta 20 filas con SKIP LOCKED, cada 30 s, y reintenta fallos SMTP entre 30 s y 15 min. MAIL_CONNECTION_TIMEOUT_MS, MAIL_TIMEOUT_MS y MAIL_WRITE_TIMEOUT_MS valen 3000 por defecto. La entrega es al menos una vez; ante caída posterior a aceptación SMTP podría duplicarse, identificable por el ID del asunto. No registrar texto, emails ni cuerpos en telemetría.
 

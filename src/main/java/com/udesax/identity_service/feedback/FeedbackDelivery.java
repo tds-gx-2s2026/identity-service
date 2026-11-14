@@ -3,6 +3,8 @@ package com.udesax.identity_service.feedback;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FeedbackDelivery {
+    private static final Logger log = LoggerFactory.getLogger(FeedbackDelivery.class);
     private final FeedbackRepository reports;
     private final JavaMailSender sender;
     private final Clock clock;
@@ -57,6 +60,7 @@ public class FeedbackDelivery {
                 sender.send(message);
                 report.setSentAt(now);
             } catch (org.springframework.mail.MailException error) {
+                log.warn("Feedback email delivery failed; retry scheduled");
                 report.setAttempts(Math.min(20, report.getAttempts() + 1));
                 report.setNextAttemptAt(now.plus(
                         Math.min(900, 30L << Math.min(5, report.getAttempts() - 1)), ChronoUnit.SECONDS));
