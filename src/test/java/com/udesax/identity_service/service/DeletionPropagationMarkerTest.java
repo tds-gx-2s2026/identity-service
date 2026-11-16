@@ -84,4 +84,28 @@ class DeletionPropagationMarkerTest {
         assertThatThrownBy(() -> deletionPropagationMarker.markPostPropagated(userId))
                 .isInstanceOf(UserNotFoundException.class);
     }
+
+    @Test
+    void markMessagingPropagatedUpdatesTimestamp() {
+        UUID userId = UUID.randomUUID();
+        User user = new User();
+        user.setId(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        deletionPropagationMarker.markMessagingPropagated(userId);
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        assertThat(userCaptor.getValue().getMessagingPropagatedAt()).isNotNull();
+        assertThat(userCaptor.getValue().getSocialPropagatedAt()).isNull();
+    }
+
+    @Test
+    void markMessagingPropagatedWithNonexistentUserThrowsUserNotFound() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> deletionPropagationMarker.markMessagingPropagated(userId))
+                .isInstanceOf(UserNotFoundException.class);
+    }
 }

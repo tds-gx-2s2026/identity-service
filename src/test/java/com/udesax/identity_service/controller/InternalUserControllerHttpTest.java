@@ -100,6 +100,42 @@ class InternalUserControllerHttpTest {
     }
 
     @Test
+    void getDmPreferencesDeUnaCuentaActivaNoPermiteMensajesDeCualquieraHastaQueExista81() throws Exception {
+        User user = persistedUser(AccountStatus.ACTIVE, false);
+
+        mockMvc.perform(get("/internal/users/{id}/dm-preferences", user.getId())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowDmsFromAnyone").value(false))
+                .andExpect(jsonPath("$.id").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountStatus.class,
+            names = {"SUSPENDED", "DELETED"})
+    void getDmPreferencesConUsuarioNoActivo_devuelveNotFound(AccountStatus status) throws Exception {
+        User user = persistedUser(status, null);
+
+        mockMvc.perform(get("/internal/users/{id}/dm-preferences", user.getId())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void getDmPreferencesConUsuarioInexistente_devuelveNotFound() throws Exception {
+        mockMvc.perform(get("/internal/users/{id}/dm-preferences", UUID.randomUUID())
+                        .header("X-Internal-Api-Key", "test-internal-key"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void getDmPreferencesSinApiKey_devuelveUnauthorized() throws Exception {
+        mockMvc.perform(get("/internal/users/{id}/dm-preferences", UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void getInternalProfileDevuelveLaProyeccionPublicaCompletaSinEmail() throws Exception {
         User user = newUser(AccountStatus.ACTIVE, true);
         user.setDisplayName("Ana");

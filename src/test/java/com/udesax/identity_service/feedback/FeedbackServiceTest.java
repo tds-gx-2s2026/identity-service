@@ -12,6 +12,8 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackServiceTest {
@@ -54,6 +56,17 @@ class FeedbackServiceTest {
         when(users.findByIdForUpdate(id)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.submit(id, new FeedbackRequest("Hola", "ios", "1")))
                 .isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(reports);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "\u2003", " \u2003\t\n"})
+    void rejectsWhitespaceAfterNormalizationWithoutWritingOrUsingQuota(String content) {
+        when(users.findByIdForUpdate(id)).thenReturn(Optional.of(new User()));
+        assertThatThrownBy(() -> service.submit(id, new FeedbackRequest(content, "ios", "1")))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode().value()).isEqualTo(400));
         verifyNoInteractions(reports);
     }
 }

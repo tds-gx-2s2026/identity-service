@@ -19,15 +19,18 @@ public class FeedbackDelivery {
     private final JavaMailSender sender;
     private final Clock clock;
     private final String[] recipients;
+    private final String from;
 
     public FeedbackDelivery(
             FeedbackRepository reports,
             JavaMailSender sender,
             Clock feedbackClock,
-            @Value("${app.feedback.recipients:}") String recipients) {
+            @Value("${app.feedback.recipients:}") String recipients,
+            @Value("${spring.mail.username:no-reply@udesa-x.local}") String from) {
         this.reports = reports;
         this.sender = sender;
         this.clock = feedbackClock;
+        this.from = from;
         this.recipients = Arrays.stream(recipients.split(","))
                 .map(String::strip)
                 .filter(s -> !s.isEmpty())
@@ -52,6 +55,7 @@ public class FeedbackDelivery {
         for (var report : reports.lockPending(now)) {
             try {
                 var message = new SimpleMailMessage();
+                message.setFrom(from);
                 message.setBcc(recipients);
                 message.setSubject("UdeSA-X · Feedback " + report.getId());
                 message.setText("Reporte: " + report.getId() + "\nUsuario: " + report.getUserId()

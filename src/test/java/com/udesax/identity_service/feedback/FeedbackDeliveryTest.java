@@ -33,13 +33,13 @@ class FeedbackDeliveryTest {
 
     @Test
     void missingRecipientsDoesNotAttemptDelivery() {
-        new FeedbackDelivery(reports, sender, clock, "").deliver();
+        new FeedbackDelivery(reports, sender, clock, "", "sender@example.invalid").deliver();
         verifyNoInteractions(reports, sender);
     }
 
     @Test
     void invalidAddressFailsWithoutEchoingConfiguration() {
-        assertThatThrownBy(() -> new FeedbackDelivery(reports, sender, clock, "bad\nemail"))
+        assertThatThrownBy(() -> new FeedbackDelivery(reports, sender, clock, "bad\nemail", "sender@example.invalid"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid support email configuration");
     }
@@ -48,10 +48,16 @@ class FeedbackDeliveryTest {
     void sendsToExplicitRecipientsOnlyAndMarksSent() {
         var r = report();
         when(reports.lockPending(now)).thenReturn(List.of(r));
-        new FeedbackDelivery(reports, sender, clock, "one@example.invalid,two@example.invalid,one@example.invalid")
+        new FeedbackDelivery(
+                        reports,
+                        sender,
+                        clock,
+                        "one@example.invalid,two@example.invalid,one@example.invalid",
+                        "sender@example.invalid")
                 .deliver();
         var c = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(sender).send(c.capture());
+        assertThat(c.getValue().getFrom()).isEqualTo("sender@example.invalid");
         assertThat(c.getValue().getBcc()).containsExactly("one@example.invalid", "two@example.invalid");
         assertThat(c.getValue().getText())
                 .contains(r.getContent(), r.getUserId().toString(), "ios", "1.0");
@@ -65,7 +71,7 @@ class FeedbackDeliveryTest {
         r.setAttempts(20);
         when(reports.lockPending(now)).thenReturn(List.of(r));
         doThrow(new MailSendException("private smtp error")).when(sender).send(any(SimpleMailMessage.class));
-        new FeedbackDelivery(reports, sender, clock, "one@example.invalid").deliver();
+        new FeedbackDelivery(reports, sender, clock, "one@example.invalid", "sender@example.invalid").deliver();
         assertThat(r.getSentAt()).isNull();
         assertThat(r.getAttempts()).isEqualTo(20);
         assertThat(r.getNextAttemptAt()).isEqualTo(now.plusSeconds(900));

@@ -75,7 +75,10 @@ over `/internal` with `X-Internal-Api-Key` (`SOCIAL_SERVICE_URL`) to get a
 viewer's blocked ids for user search, to accept pending follows when an account
 becomes public, to propagate account deletion, and to get a user's follower count
 for the Backoffice user detail. It calls Post the same way (`POST_SERVICE_URL`) for
-account deletion and for that detail's post count. A missing count does not fail
+account deletion and for that detail's post count, and messaging-service
+(`MESSAGING_SERVICE_URL`) for account deletion. Messaging reads a user's
+direct-message preference from `GET /internal/users/{id}/dm-preferences`, which
+returns `false` until #81 adds that preference. A missing count does not fail
 the detail. Identity never reads Social's or Post's database. See `udesa-x/docs/arquitectura.md` and ADRs 0004 and 0005 in
 `udesa-x/docs/adr/`.
 

@@ -23,6 +23,10 @@ public class FeedbackService {
     public Feedback submit(UUID userId, FeedbackRequest request) {
         users.findByIdForUpdate(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         userService.activeUser(userId);
+        var content = request.content() == null ? "" : request.content().strip();
+        if (content.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El texto del reporte es obligatorio");
+        }
         var now = feedbackClock.instant();
         if (reports.countByUserIdAndCreatedAtAfter(userId, now.minus(1, ChronoUnit.HOURS)) >= 2) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Máximo dos reportes por hora");
@@ -30,7 +34,7 @@ public class FeedbackService {
         var report = new Feedback();
         report.setId(UUID.randomUUID());
         report.setUserId(userId);
-        report.setContent(request.content().strip());
+        report.setContent(content);
         report.setPlatform(request.platform());
         report.setAppVersion(request.appVersion());
         report.setCreatedAt(now);

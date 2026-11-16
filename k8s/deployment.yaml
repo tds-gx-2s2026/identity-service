@@ -102,6 +102,11 @@ spec:
                 configMapKeyRef:
                   name: identity-service-config
                   key: post-service-url
+            - name: MESSAGING_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-service-config
+                  key: messaging-service-url
             - name: MEDIA_PUBLIC_PREFIX
               valueFrom:
                 configMapKeyRef:

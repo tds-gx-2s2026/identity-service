@@ -253,6 +253,20 @@ semántica aplica a `GET /internal/users/{id}/profile`. Este mapeo es específic
 de estas proyecciones internas: no cambia cómo el resto de los endpoints de
 Identity representa esas condiciones.
 
+### Preferencias de mensajes directos (#135)
+
+```text
+GET /internal/users/{id}/dm-preferences
+```
+
+Lo consulta messaging-service, con `X-Internal-Api-Key`, para decidir si alguien
+sin follow mutuo puede escribirle a este usuario. Devuelve
+`{ "allowDmsFromAnyone": false }` y, como las proyecciones de arriba, `404` para
+una cuenta inexistente, suspendida o eliminada. La preferencia "permitir mensajes
+de cualquiera" es de [#81](https://github.com/tds-gx-2s2026/udesa-x/issues/81) y
+todavía no existe, así que por ahora siempre es `false` y solo rige el follow
+mutuo. Cuando se haga #81, cambia de dónde sale el valor y no el contrato.
+
 ### Cuenta en revisión (#133)
 
 ```text
@@ -292,13 +306,16 @@ su entorno y no debe versionarla ni exponerla al cliente mobile.
 revoca todas las sesiones y refresh tokens, y registra `deleted_at`. A partir de
 ahí el usuario no puede volver a iniciar sesión ni renovar la sesión.
 
-Como la baja también tiene que reflejarse en el grafo social y en las
-publicaciones, Identity avisa por HTTP a los otros dos servicios:
+Como la baja también tiene que reflejarse en el grafo social, en las
+publicaciones y en los mensajes directos, Identity avisa por HTTP a los otros
+tres servicios:
 
 - `POST {SOCIAL_SERVICE_URL}/internal/users/{id}/deleted`
 - `POST {POST_SERVICE_URL}/internal/users/{id}/deleted`
+- `POST {MESSAGING_SERVICE_URL}/internal/users/{id}/deleted`, que borra todos
+  los mensajes del usuario (#135)
 
-Ambos avisos van con `X-Internal-Api-Key` y se emiten **después** de que la baja
+Los avisos van con `X-Internal-Api-Key` y se emiten **después** de que la baja
 commiteó, nunca dentro de su transacción. Si un destino está caído, la baja
 queda firme igual y el usuario recibe una respuesta exitosa: un servicio ajeno
 no puede revertir la eliminación de una cuenta. Cada fallo se registra como
@@ -307,8 +324,8 @@ y lectura para que un destino que acepta la conexión pero no responde tampoco
 bloquee indefinidamente la baja ni el barrido.
 
 Lo que no se pudo entregar lo repara un barrido periódico que reintenta sólo los
-destinos pendientes, apoyándose en `social_propagated_at` y `post_propagated_at`.
-Las dos operaciones remotas son idempotentes, así que reintentar es inofensivo.
+destinos pendientes, apoyándose en `social_propagated_at`, `post_propagated_at`
+y `messaging_propagated_at`. Las tres operaciones remotas son idempotentes, así que reintentar es inofensivo.
 
 Las cuentas que ya estaban en `DELETED` antes de esta migración reciben un
 `deleted_at` de backfill. Ese valor es una **línea de base para la
@@ -318,6 +335,10 @@ Variables relacionadas:
 
 - `POST_SERVICE_URL`: URL base de post-service (por defecto,
   `http://localhost:3000`).
+- `MESSAGING_SERVICE_URL`: URL base de messaging-service (por defecto,
+  `http://localhost:8010`; en Kubernetes, `http://messaging-service:8000`).
+  La migración V14 marca como propagadas las cuentas eliminadas antes de ella:
+  messaging-service no existía, así que no tienen mensajes que borrar.
 - `HTTP_CLIENT_CONNECT_TIMEOUT_MS`: máximo para establecer cada conexión HTTP
   saliente (por defecto, `1000`).
 - `HTTP_CLIENT_READ_TIMEOUT_MS`: máximo de espera de la respuesta de cada

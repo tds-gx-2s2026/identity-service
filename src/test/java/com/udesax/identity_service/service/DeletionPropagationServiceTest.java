@@ -31,6 +31,8 @@ class DeletionPropagationServiceTest {
     @InjectMocks
     private DeletionPropagationService deletionPropagationService;
 
+    private static final String MESSAGING_BASE_URL = "http://localhost:8010";
+
     @Test
     void propagateDeletionCallsSocialAndPostServices() {
         // Arrange
@@ -40,6 +42,7 @@ class DeletionPropagationServiceTest {
         String apiKey = "test-key";
         ReflectionTestUtils.setField(deletionPropagationService, "socialServiceBaseUrl", socialBaseUrl);
         ReflectionTestUtils.setField(deletionPropagationService, "postServiceBaseUrl", postBaseUrl);
+        ReflectionTestUtils.setField(deletionPropagationService, "messagingServiceBaseUrl", MESSAGING_BASE_URL);
         ReflectionTestUtils.setField(deletionPropagationService, "internalApiKey", apiKey);
 
         when(restTemplate.postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class)))
@@ -49,9 +52,10 @@ class DeletionPropagationServiceTest {
         deletionPropagationService.propagateDeletion(userId);
 
         // Assert: Both endpoints were called
-        verify(restTemplate, times(2)).postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class));
+        verify(restTemplate, times(3)).postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class));
         verify(propagationMarker).markSocialPropagated(userId);
         verify(propagationMarker).markPostPropagated(userId);
+        verify(propagationMarker).markMessagingPropagated(userId);
     }
 
     @Test
@@ -63,6 +67,7 @@ class DeletionPropagationServiceTest {
         String apiKey = "test-key";
         ReflectionTestUtils.setField(deletionPropagationService, "socialServiceBaseUrl", socialBaseUrl);
         ReflectionTestUtils.setField(deletionPropagationService, "postServiceBaseUrl", postBaseUrl);
+        ReflectionTestUtils.setField(deletionPropagationService, "messagingServiceBaseUrl", MESSAGING_BASE_URL);
         ReflectionTestUtils.setField(deletionPropagationService, "internalApiKey", apiKey);
 
         when(restTemplate.postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class)))
@@ -73,15 +78,16 @@ class DeletionPropagationServiceTest {
 
         // Assert: Verify URLs include the userId
         ArgumentCaptor<String> urlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(restTemplate, times(2)).postForEntity(urlCaptor.capture(), any(HttpEntity.class), eq(Void.class));
+        verify(restTemplate, times(3)).postForEntity(urlCaptor.capture(), any(HttpEntity.class), eq(Void.class));
         assertThat(urlCaptor.getAllValues())
                 .contains(
                         socialBaseUrl + "/internal/users/" + userId + "/deleted",
-                        postBaseUrl + "/internal/users/" + userId + "/deleted");
+                        postBaseUrl + "/internal/users/" + userId + "/deleted",
+                        MESSAGING_BASE_URL + "/internal/users/" + userId + "/deleted");
 
         // Verify headers include X-Internal-Api-Key
         ArgumentCaptor<HttpEntity<?>> entityCaptor = ArgumentCaptor.forClass(HttpEntity.class);
-        verify(restTemplate, times(2)).postForEntity(any(String.class), entityCaptor.capture(), eq(Void.class));
+        verify(restTemplate, times(3)).postForEntity(any(String.class), entityCaptor.capture(), eq(Void.class));
         for (HttpEntity<?> entity : entityCaptor.getAllValues()) {
             assertThat(entity.getHeaders().get("X-Internal-Api-Key")).contains(apiKey);
         }
@@ -96,6 +102,7 @@ class DeletionPropagationServiceTest {
         String apiKey = "test-key";
         ReflectionTestUtils.setField(deletionPropagationService, "socialServiceBaseUrl", socialBaseUrl);
         ReflectionTestUtils.setField(deletionPropagationService, "postServiceBaseUrl", postBaseUrl);
+        ReflectionTestUtils.setField(deletionPropagationService, "messagingServiceBaseUrl", MESSAGING_BASE_URL);
         ReflectionTestUtils.setField(deletionPropagationService, "internalApiKey", apiKey);
 
         when(restTemplate.postForEntity(
@@ -114,7 +121,7 @@ class DeletionPropagationServiceTest {
         deletionPropagationService.propagateDeletion(userId);
 
         // Assert: Both endpoints were attempted, post was marked despite social failure
-        verify(restTemplate, times(2)).postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class));
+        verify(restTemplate, times(3)).postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class));
         verify(propagationMarker).markPostPropagated(userId);
     }
 
@@ -127,6 +134,7 @@ class DeletionPropagationServiceTest {
         String apiKey = "test-key";
         ReflectionTestUtils.setField(deletionPropagationService, "socialServiceBaseUrl", socialBaseUrl);
         ReflectionTestUtils.setField(deletionPropagationService, "postServiceBaseUrl", postBaseUrl);
+        ReflectionTestUtils.setField(deletionPropagationService, "messagingServiceBaseUrl", MESSAGING_BASE_URL);
         ReflectionTestUtils.setField(deletionPropagationService, "internalApiKey", apiKey);
 
         when(restTemplate.postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class)))
@@ -137,7 +145,29 @@ class DeletionPropagationServiceTest {
         deletionPropagationService.propagateDeletion(userId);
 
         // Assert: Exception was caught, post failure did not propagate
-        verify(restTemplate, times(2)).postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class));
+        verify(restTemplate, times(3)).postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class));
         verify(propagationMarker).markSocialPropagated(userId);
+    }
+
+    @Test
+    void failedMessagingPropagationIsNotMarkedAndDoesNotPreventTheOthers() {
+        UUID userId = UUID.randomUUID();
+        ReflectionTestUtils.setField(deletionPropagationService, "socialServiceBaseUrl", "http://localhost:8001");
+        ReflectionTestUtils.setField(deletionPropagationService, "postServiceBaseUrl", "http://localhost:3000");
+        ReflectionTestUtils.setField(deletionPropagationService, "messagingServiceBaseUrl", MESSAGING_BASE_URL);
+        ReflectionTestUtils.setField(deletionPropagationService, "internalApiKey", "test-key");
+        when(restTemplate.postForEntity(any(String.class), any(HttpEntity.class), eq(Void.class)))
+                .thenReturn(ResponseEntity.ok(null));
+        when(restTemplate.postForEntity(
+                        eq(MESSAGING_BASE_URL + "/internal/users/" + userId + "/deleted"),
+                        any(HttpEntity.class),
+                        eq(Void.class)))
+                .thenThrow(new RuntimeException("Service unavailable"));
+
+        deletionPropagationService.propagateDeletion(userId);
+
+        verify(propagationMarker).markSocialPropagated(userId);
+        verify(propagationMarker).markPostPropagated(userId);
+        verify(propagationMarker, org.mockito.Mockito.never()).markMessagingPropagated(userId);
     }
 }

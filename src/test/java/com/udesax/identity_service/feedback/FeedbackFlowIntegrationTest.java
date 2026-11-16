@@ -67,13 +67,15 @@ class FeedbackFlowIntegrationTest {
                 .getResponse()
                 .getContentAsString();
         String token = com.jayway.jsonpath.JsonPath.read(body, "$.accessToken");
-        mvc.perform(post("/users/me/feedback")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                {"content":"   ","platform":"ios","appVersion":"1.0"}
-                """))
-                .andExpect(status().isBadRequest());
+        for (String whitespace : new String[] {"   ", "\u2003"}) {
+            mvc.perform(post("/users/me/feedback")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                    {"content":"%s","platform":"ios","appVersion":"1.0"}
+                    """.formatted(whitespace)))
+                    .andExpect(status().isBadRequest());
+        }
         for (int i = 0; i < 3; i++) {
             mvc.perform(post("/users/me/feedback")
                             .header("Authorization", "Bearer " + token)

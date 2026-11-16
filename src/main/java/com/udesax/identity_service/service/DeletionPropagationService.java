@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
 /**
- * Handles propagation of user deletion to social and post services.
+ * Handles propagation of user deletion to social, post and messaging services.
  * Captures exceptions per destination to ensure one service's failure
  * doesn't prevent notification to other services.
  * Each successful propagation marks a timestamp in its own transaction via DeletionPropagationMarker.
@@ -31,6 +31,9 @@ public class DeletionPropagationService {
     @Value("${app.post-service.base-url}")
     private String postServiceBaseUrl;
 
+    @Value("${app.messaging-service.base-url}")
+    private String messagingServiceBaseUrl;
+
     @Value("${internal.api-key}")
     private String internalApiKey;
 
@@ -44,6 +47,7 @@ public class DeletionPropagationService {
     public void propagateDeletion(UUID userId) {
         propagateToSocial(userId);
         propagateToPost(userId);
+        propagateToMessaging(userId);
     }
 
     /**
@@ -77,6 +81,22 @@ public class DeletionPropagationService {
             propagationMarker.markPostPropagated(userId);
         } catch (Exception e) {
             logger.warn("Failed to propagate user deletion to post service for user {}", userId, e);
+        }
+    }
+
+    /**
+     * Propagate deletion to messaging service (udesa-x#135), which deletes every message of the user.
+     * Swallows exceptions like the other destinations; the reconciliation sweep retries it.
+     */
+    public void propagateToMessaging(UUID userId) {
+        try {
+            String url = messagingServiceBaseUrl + "/internal/users/" + userId + "/deleted";
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("X-Internal-Api-Key", internalApiKey);
+            restTemplate.postForEntity(url, new HttpEntity<>(headers), Void.class);
+            propagationMarker.markMessagingPropagated(userId);
+        } catch (Exception e) {
+            logger.warn("Failed to propagate user deletion to messaging service for user {}", userId, e);
         }
     }
 }
