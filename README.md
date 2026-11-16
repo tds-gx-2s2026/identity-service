@@ -319,7 +319,7 @@ Los avisos van con `X-Internal-Api-Key` y se emiten **después** de que la baja
 commiteó, nunca dentro de su transacción. Si un destino está caído, la baja
 queda firme igual y el usuario recibe una respuesta exitosa: un servicio ajeno
 no puede revertir la eliminación de una cuenta. Cada fallo se registra como
-`WARN` con el usuario y el destino. El cliente HTTP aplica timeouts de conexión
+`WARN` saneado con plantilla, logger y tipo de excepción. El cliente HTTP aplica timeouts de conexión
 y lectura para que un destino que acepta la conexión pero no responde tampoco
 bloquee indefinidamente la baja ni el barrido.
 
@@ -543,6 +543,41 @@ que corren en el job unit de cada PR.
 —*Lint + format*, *Unit tests + coverage gate* e *Integration tests*— pasen antes de poder
 mergear (**Settings → Branches** en GitHub; requiere permisos de admin de la
 organizacion y no lo resuelve el workflow por si solo).
+
+## Observabilidad (#288)
+
+Apagada por defecto: sólo `OTEL_ENABLED=true` crea los SDKs y exporta por
+OTLP HTTP/protobuf. Sigue el [ADR 0009 de udesa-x](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/adr/0009-observabilidad-en-grafana-cloud.md).
+Usa observaciones nativas de Spring MVC/RestTemplate y Micrometer Tracing con
+bridge OTel, sin Java agent. JDBC registra ejecuciones sin capturar SQL ni
+parámetros; evita incorporar la librería JDBC de OTel, publicada sólo como alpha.
+
+Variables: `OTEL_EXPORTER_OTLP_ENDPOINT` (base HTTPS sin credenciales, query ni
+fragmento), `OTEL_EXPORTER_OTLP_AUTHORIZATION` (`Basic <base64>`),
+`OTEL_TRACES_SAMPLER_ARG` (0–1, default 1), `OTEL_DEPLOYMENT_ENVIRONMENT`
+(default `production`) y `APP_VERSION` (default `unknown`). Configuración inválida
+con telemetría habilitada impide arrancar sin imprimir sus valores. El deploy
+inyecta endpoint y autorización desde Secret; nunca se versionan credenciales.
+
+Emite spans SERVER/CLIENT y PostgreSQL correlacionados por W3C TraceContext,
+sin baggage; contador `http.server.requests` e histograma
+`http.server.request.duration` en segundos por método, plantilla y status.
+Reemplaza el timer HTTP exportable de Micrometer para evitar colisiones.
+Los 401/403 previos a MVC usan `unmatched`; `/actuator/health` queda excluido.
+Los mismos registros JSON saneados van a stdout y, cuando está habilitado, OTLP.
+El registro de finalización HTTP conserva su contrato. Los demás logs contienen
+`timestamp`, `level`, `service`, `msg`, `logger` y `trace_id`/`span_id` si hay span activo.
+`msg` es la plantilla sin interpolar de la aplicación; terceros y mensajes nulos usan
+`Framework log` para descartar datos ya interpolados (por ejemplo errores JDBC).
+Si hay excepción, `error_type` incluye hasta cinco clases de afuera hacia la causa raíz,
+separadas por ` > `, y `error_code` el primer SQLState válido de la cadena real, si existe.
+Nunca se registran argumentos, MDC arbitrario, mensajes ni stacks de excepciones,
+bodies, headers, query, emails, tokens o contraseñas, tampoco con telemetría apagada.
+Los logs internos del SDK y su transporte siguen excluidos para evitar el loop de exportación.
+SQL a stdout está desactivado. Ver [spec de logs saneados](docs/specs/288-logs-saneados.md).
+`X-Request-Id` acepta UUIDs, se devuelve y propaga a los servicios salientes.
+Colas de 512, lotes de 64, timeout de 3 s y cierre total acotado a 5 s;
+una caída del destino pierde telemetría sin afectar el request de negocio.
 
 ## Despliegue en Kubernetes
 
@@ -771,8 +806,8 @@ Ciclo de vida y limpieza transaccional (D8, D10):
 - Al eliminar avatar o portada, o al eliminar la cuenta (`deleteAccount`), los
   borrados en el storage se ejecutan recién post-commit fuera del lock y de la
   transacción de base de datos.
-- Si un borrado posterior al commit falla, se registra una advertencia `WARN` con la
-  clave y la causa en los logs y no se propaga el error (la transacción ya terminó).
+- Si un borrado posterior al commit falla, se registra una advertencia `WARN` saneada
+  con plantilla, logger y tipo de excepción y no se propaga el error (la transacción ya terminó).
   El ciclo de vida opera por borrado explícito sin reglas de lifecycle ni versionado
   en S3; los objetos huérfanos eventuales constituyen un riesgo aceptado.
 
@@ -901,7 +936,7 @@ a partir de cuatro variables:
   hace nada: reiniciar no duplica la cuenta ni pisa una contraseña que el admin cambió.
 - Con el email definido y otra variable vacía, o con valores inválidos (formato, dominio
   fuera de `ADMIN_ALLOWED_EMAIL_DOMAINS`, contraseña débil, email o handle ya usados por
-  otra cuenta), **el servicio no arranca** y el log dice por qué. Nunca promueve una
+  otra cuenta), **el servicio no arranca** y el log registra el tipo de excepción. Nunca promueve una
   cuenta existente (D3 de #50).
 - La contraseña es la configurada, no una temporal: una temporal vencida no tendría
   ningún SuperAdmin que la regenere. Se puede cambiar después desde la cuenta.

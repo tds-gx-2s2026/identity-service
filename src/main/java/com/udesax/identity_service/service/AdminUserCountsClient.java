@@ -1,5 +1,6 @@
 package com.udesax.identity_service.service;
 
+import io.opentelemetry.context.Context;
 import jakarta.annotation.PreDestroy;
 import java.util.Map;
 import java.util.UUID;
@@ -81,7 +82,8 @@ public class AdminUserCountsClient {
     public UserActivityCounts counts(UUID userId) {
         CompletableFuture<Long> followers;
         try {
-            followers = CompletableFuture.supplyAsync(() -> followersCount(userId), executor);
+            followers = CompletableFuture.supplyAsync(
+                    Context.current().wrapSupplier(() -> followersCount(userId)), executor);
         } catch (RejectedExecutionException saturated) {
             return new UserActivityCounts(followersCount(userId), postsCount(userId));
         }
