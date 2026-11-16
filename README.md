@@ -1035,4 +1035,4 @@ POST /users/me/feedback autenticado recibe content (no vacío, máximo 500), pla
 
 Configurar FEEDBACK_SUPPORT_RECIPIENTS como CSV de direcciones de soporte explícitamente autorizadas en GitHub Secrets. Vacío: se acepta y persiste el reporte pero su correo queda pendiente. No se infieren emails de usuarios admin. El scheduler reclama hasta 20 filas con SKIP LOCKED, cada 30 s, y reintenta fallos SMTP entre 30 s y 15 min. MAIL_CONNECTION_TIMEOUT_MS, MAIL_TIMEOUT_MS y MAIL_WRITE_TIMEOUT_MS valen 3000 por defecto. La entrega es al menos una vez; ante caída posterior a aceptación SMTP podría duplicarse, identificable por el ID del asunto. No registrar texto, emails ni cuerpos en telemetría.
 
-Falta definir destinatarios reales y verificar recepción antes de cerrar. [Spec y ADR](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/16-feedback.md).
+Destinatario autorizado por Fran el 16/11/2026 y configurado mediante GitHub Secrets. Falta desplegar y verificar recepción antes de cerrar. [Spec y ADR](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/16-feedback.md).
