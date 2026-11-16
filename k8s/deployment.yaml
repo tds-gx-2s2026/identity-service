@@ -207,6 +207,12 @@ spec:
                 configMapKeyRef:
                   name: identity-service-config
                   key: management-health-mail-enabled
+            - name: FEEDBACK_SUPPORT_RECIPIENTS
+              valueFrom:
+                secretKeyRef:
+                  name: identity-service-secret
+                  key: feedback-support-recipients
+                  optional: true
             - name: MAIL_PASSWORD
               valueFrom:
                 secretKeyRef:

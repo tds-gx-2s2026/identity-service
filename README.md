@@ -1049,3 +1049,11 @@ usuarios. Subir el tope es cambiar `MAX_BLOCKED_IDS` en social-service.
 `POST /internal/auth/session-state` recibe `{sub, sid}` (UUIDs obligatorios) con `X-Internal-Api-Key`. Gateway debe haber verificado previamente el JWT. Responde 200 `{active:true,sub,sid,role}` con rol actual o 200 `{active:false}` si usuario/sesión no son válidos. Comprueba estado activo, pertenencia y revocación, sin caché, con `Cache-Control: no-store`. Key inválida: 401; payload inválido: 400; persistencia indisponible: 503. Gateway convierte los errores de servicio a 503, sin confundirlos con logout.
 
 Fran aprobó HMAC compartido el 21/09/2026: sólo Gateway recibe JWT_SECRET además de Identity; mantiene tokens actuales. Identity conserva emisión, refresh y revocación. Otros servicios siguen usando `/auth/validate`. Desplegar este endpoint antes de Gateway. Sin migraciones de datos.
+
+## Feedback (#16)
+
+POST /users/me/feedback autenticado recibe content (no vacío, máximo 500), platform (ios/android) y appVersion (1–32 caracteres seguros). El propietario se deriva de la sesión. Responde 201 con id/createdAt tras persistir; 429 al superar dos reportes por usuario en una hora móvil, serializada mediante lock del usuario. Flyway V15 crea feedback_reports e índices y la app recibe privilegios por el callback existente.
+
+Configurar FEEDBACK_SUPPORT_RECIPIENTS como CSV de direcciones de soporte explícitamente autorizadas en GitHub Secrets. Vacío: se acepta y persiste el reporte pero su correo queda pendiente. No se infieren emails de usuarios admin. El scheduler reclama hasta 20 filas con SKIP LOCKED, cada 30 s, y reintenta fallos SMTP entre 30 s y 15 min. MAIL_CONNECTION_TIMEOUT_MS, MAIL_TIMEOUT_MS y MAIL_WRITE_TIMEOUT_MS valen 3000 por defecto. La entrega es al menos una vez; ante caída posterior a aceptación SMTP podría duplicarse, identificable por el ID del asunto. No registrar texto, emails ni cuerpos en telemetría.
+
+Destinatario autorizado por Fran el 16/11/2026 y configurado mediante GitHub Secrets. Falta desplegar y verificar recepción antes de cerrar. [Spec y ADR](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/16-feedback.md).
