@@ -74,7 +74,7 @@ class DatabasePermissionsIntegrationTest {
     }
 
     @Test
-    void permisosConvergenEnV13SinMigracionesPendientesYSinTocarAlDueno() {
+    void permisosConvergenSinMigracionesPendientesYSinTocarAlDueno() {
         Flyway flyway = flyway(appUser(), "classpath:db/migration");
         assertThat(Flyway.configure()
                         .dataSource(url(), migrationUser(), migrationPassword())
@@ -83,7 +83,7 @@ class DatabasePermissionsIntegrationTest {
                         .load()
                         .migrate()
                         .migrationsExecuted)
-                .isEqualTo(13);
+                .isEqualTo(14);
         owner.execute("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM " + appUser());
         owner.execute("GRANT ALL ON SCHEMA public TO " + appUser());
         owner.execute("GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO " + appUser());
@@ -105,7 +105,7 @@ class DatabasePermissionsIntegrationTest {
                 """, Integer.class)).isEqualTo(1);
         assertThat(owner.queryForObject("SELECT current_user", String.class)).isEqualTo(migrationUser());
         assertThat(owner.queryForObject("SELECT count(*) FROM flyway_schema_history", Integer.class))
-                .isEqualTo(13);
+                .isEqualTo(14);
     }
 
     @Test
@@ -175,7 +175,7 @@ class DatabasePermissionsIntegrationTest {
     @Test
     void objetosDeUnaMigracionNuevaRecibenPermisosSinDarPropiedad() {
         Flyway flyway = flyway(appUser(), "classpath:db/migration", "classpath:db/permissions-test");
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(14);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(15);
         app.update("INSERT INTO permission_probe VALUES (nextval('permission_probe_seq'), 'nuevo')");
         assertThat(app.queryForObject("SELECT value FROM permission_probe FOR UPDATE", String.class))
                 .isEqualTo("nuevo");
@@ -203,7 +203,7 @@ class DatabasePermissionsIntegrationTest {
                 .hasStackTraceContaining("El rol de aplicación debe ser distinto del migrador");
         owner.execute("CREATE TABLE owner_still_works (id INT)");
         assertThat(owner.queryForObject("SELECT count(*) FROM flyway_schema_history", Integer.class))
-                .isEqualTo(13);
+                .isEqualTo(14);
     }
 
     @Test
@@ -232,7 +232,7 @@ class DatabasePermissionsIntegrationTest {
             // Flyway agrega además un registro SCHEMA sin versión cuando crea public.
             assertThat(flyway.info().applied())
                     .filteredOn(info -> info.getVersion() != null)
-                    .hasSize(13);
+                    .hasSize(14);
             assertThat(flyway.getConfiguration().getPlaceholders()).containsEntry("application_role", appUser());
             assertThat(migration.getClass().getName()).doesNotContain("WebServer");
             assertThat(migration.getBeanDefinitionNames())
@@ -275,7 +275,7 @@ class DatabasePermissionsIntegrationTest {
                 "--spring.flyway.password=" + migrationPassword(),
                 "--spring.flyway.locations=classpath:db/migration,classpath:db/permissions-test",
                 "--spring.flyway.placeholders.application_role=" + appUser())) {
-            assertThat(migration.getBean(Flyway.class).info().applied()).hasSize(14);
+            assertThat(migration.getBean(Flyway.class).info().applied()).hasSize(15);
             assertPermissions();
         }
     }
