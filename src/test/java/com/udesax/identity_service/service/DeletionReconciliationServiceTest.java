@@ -34,11 +34,13 @@ class DeletionReconciliationServiceTest {
         UUID user1Id = UUID.randomUUID();
         UUID user2Id = UUID.randomUUID();
 
-        User user1 = deletedUser(user1Id, null, null); // Both pending
-        User user2 = deletedUser(user2Id, Instant.now(), null); // Social done, post pending
+        User user1 = deletedUser(user1Id, null, null, null); // All pending
+        User user2 = deletedUser(user2Id, Instant.now(), null, Instant.now()); // Only post pending
+        UUID user3Id = UUID.randomUUID();
+        User user3 = deletedUser(user3Id, Instant.now(), Instant.now(), null); // Only messaging pending
 
         when(userRepository.findByStatusAndPropagationIncomplete(AccountStatus.DELETED))
-                .thenReturn(List.of(user1, user2));
+                .thenReturn(List.of(user1, user2, user3));
 
         // Act
         deletionReconciliationService.reconcile();
@@ -48,6 +50,11 @@ class DeletionReconciliationServiceTest {
         verify(deletionPropagationService).propagateToPost(user1Id);
         verify(deletionPropagationService, never()).propagateToSocial(user2Id); // Already marked
         verify(deletionPropagationService).propagateToPost(user2Id);
+        verify(deletionPropagationService).propagateToMessaging(user1Id);
+        verify(deletionPropagationService, never()).propagateToMessaging(user2Id);
+        verify(deletionPropagationService, never()).propagateToSocial(user3Id);
+        verify(deletionPropagationService, never()).propagateToPost(user3Id);
+        verify(deletionPropagationService).propagateToMessaging(user3Id);
     }
 
     @Test
@@ -68,7 +75,7 @@ class DeletionReconciliationServiceTest {
     void reconcileSkipsAlreadyPropagatedDestinations() {
         // Arrange
         UUID userId = UUID.randomUUID();
-        User user = deletedUser(userId, Instant.now(), Instant.now()); // Both already done
+        User user = deletedUser(userId, Instant.now(), Instant.now(), Instant.now()); // All already done
 
         when(userRepository.findByStatusAndPropagationIncomplete(AccountStatus.DELETED))
                 .thenReturn(List.of()); // User would not be included if both destinations are done
@@ -81,13 +88,15 @@ class DeletionReconciliationServiceTest {
         verify(deletionPropagationService, never()).propagateToPost(userId);
     }
 
-    private User deletedUser(UUID id, Instant socialPropagatedAt, Instant postPropagatedAt) {
+    private User deletedUser(
+            UUID id, Instant socialPropagatedAt, Instant postPropagatedAt, Instant messagingPropagatedAt) {
         User user = new User();
         user.setId(id);
         user.setStatus(AccountStatus.DELETED);
         user.setDeletedAt(Instant.now());
         user.setSocialPropagatedAt(socialPropagatedAt);
         user.setPostPropagatedAt(postPropagatedAt);
+        user.setMessagingPropagatedAt(messagingPropagatedAt);
         return user;
     }
 }

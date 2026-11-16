@@ -166,6 +166,12 @@ class FlywayMigrationIntegrationTest {
                     Integer.class);
             assertThat(socialNull).isEqualTo(1);
             assertThat(postNull).isEqualTo(1);
+            // V14 (#135): an account deleted before messaging existed has no messages to delete.
+            Integer messagingBackfilled = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM users WHERE id = ? AND messaging_propagated_at IS NOT NULL",
+                    new Object[] {deletedUserId},
+                    Integer.class);
+            assertThat(messagingBackfilled).isEqualTo(1);
         }
     }
 
@@ -252,7 +258,7 @@ class FlywayMigrationIntegrationTest {
                         + "WHERE table_schema = 'public' AND table_name = 'users'",
                 Integer.class);
 
-        assertThat(appliedMigrations).isEqualTo(13);
+        assertThat(appliedMigrations).isEqualTo(14);
         assertThat(usersTable).isEqualTo(1);
 
         Integer suspensionColumns = jdbc.queryForObject(
@@ -300,9 +306,10 @@ class FlywayMigrationIntegrationTest {
         Integer deletionPropagationColumns = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns "
                         + "WHERE table_schema = 'public' AND table_name = 'users' "
-                        + "AND column_name IN ('deleted_at', 'social_propagated_at', 'post_propagated_at')",
+                        + "AND column_name IN ('deleted_at', 'social_propagated_at', 'post_propagated_at', "
+                        + "'messaging_propagated_at')",
                 Integer.class);
-        assertThat(deletionPropagationColumns).isEqualTo(3);
+        assertThat(deletionPropagationColumns).isEqualTo(4);
 
         Integer deletionReconcileIndex = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'public' "

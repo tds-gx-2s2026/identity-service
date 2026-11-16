@@ -123,13 +123,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     /**
      * Find users with incomplete deletion propagation.
-     * Selects users with status = DELETED and at least one destination (social or post) not yet propagated.
+     * Selects users with status = DELETED and at least one destination (social, post or messaging) not yet
+     * propagated.
      * Used by the reconciliation sweep to identify and retry failed propagations.
      */
     @Query("""
             SELECT u FROM User u
             WHERE u.status = :status
-              AND (u.socialPropagatedAt IS NULL OR u.postPropagatedAt IS NULL)
+              AND (u.socialPropagatedAt IS NULL OR u.postPropagatedAt IS NULL OR u.messagingPropagatedAt IS NULL)
             """)
     List<User> findByStatusAndPropagationIncomplete(@Param("status") AccountStatus status);
 

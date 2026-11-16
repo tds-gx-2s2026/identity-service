@@ -35,6 +35,9 @@ public class DeletionReconciliationService {
             if (user.getPostPropagatedAt() == null) {
                 propagationService.propagateToPost(user.getId());
             }
+            if (user.getMessagingPropagatedAt() == null) {
+                propagationService.propagateToMessaging(user.getId());
+            }
         }
     }
 }
