@@ -239,6 +239,24 @@ ni estado de seguridad. `isPrivate` conserva el valor real de la cuenta y es
 Social la lista de autores que el viewer está autorizado a ver y para filtrar en
 lote las respuestas de cuentas protegidas.
 
+### Resolución de menciones (udesa-x#108)
+
+```text
+POST /internal/users/by-usernames
+X-Internal-Api-Key: <INTERNAL_API_KEY>
+{ "usernames": ["@Ana_h", "@noexiste"] }
+-> 200 [{ "id": "<uuid>", "username": "@ana_h" }]
+```
+
+Post-service la llama al crear un post para resolver los `@handles` mencionados
+(ver `post-service/docs/specs/108-menciones.md`, D5). El match es por
+`username_normalized`, case-insensitive y con o sin `@` inicial, en una sola
+consulta para todo el lote. Devuelve solo cuentas `ACTIVE`, con su `username`
+canónico (el mismo que expone `/internal/users/profiles`); los handles
+desconocidos o de cuentas no activas se omiten sin error. Un body ausente, que no
+sea una lista, vacío, con elementos vacíos o con más de 10 handles responde `400`.
+Sin la API key, `401`.
+
 ### Privacidad para servicios internos
 
 ```text

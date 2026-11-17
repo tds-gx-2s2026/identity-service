@@ -198,6 +198,18 @@ public class UserService {
                 .toList();
     }
 
+    /**
+     * Resuelve handles a cuentas ACTIVE en una sola consulta, case-insensitive vía
+     * {@link UserIdentifier#normalizeUsername}. Los desconocidos o no activos se omiten.
+     */
+    public List<User> activeUsersByUsernames(List<String> usernames) {
+        List<String> normalized = usernames.stream()
+                .map(UserIdentifier::normalizeUsername)
+                .distinct()
+                .toList();
+        return userRepository.findAllByUsernameNormalizedInAndStatus(normalized, AccountStatus.ACTIVE);
+    }
+
     public User activeUserForUpdate(UUID userId) {
         User user = userRepository.findByIdForUpdate(userId).orElseThrow(UserNotFoundException::new);
         requireActive(user);
