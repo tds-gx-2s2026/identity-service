@@ -68,9 +68,9 @@ class UsernameLookupIntegrationTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[*].id").value(Matchers.containsInAnyOrder(
-                        ana.getId().toString(), bruno.getId().toString())))
-                .andExpect(jsonPath("$[*].username").value(Matchers.containsInAnyOrder(
-                        "@Lk108_Ana", "@lk108_bruno")));
+                .andExpect(jsonPath("$[*].id")
+                        .value(Matchers.containsInAnyOrder(
+                                ana.getId().toString(), bruno.getId().toString())))
+                .andExpect(jsonPath("$[*].username").value(Matchers.containsInAnyOrder("@Lk108_Ana", "@lk108_bruno")));
     }
 }

@@ -51,7 +51,8 @@ class InternalUsernameLookupControllerHttpTest {
         user.setUsername("@Ana_h");
         user.setDisplayName("Ana");
         user.setEmail("privado@udesa.edu.ar");
-        given(userService.activeUsersByUsernames(List.of("@ANA_H", "@noexiste"))).willReturn(List.of(user));
+        given(userService.activeUsersByUsernames(List.of("@ANA_H", "@noexiste")))
+                .willReturn(List.of(user));
 
         mockMvc.perform(post(PATH)
                         .header("X-Internal-Api-Key", "test-internal-key")
@@ -67,9 +68,7 @@ class InternalUsernameLookupControllerHttpTest {
 
     @Test
     void sinApiKeyRespondeUnauthorizedSinConsultarUsuarios() throws Exception {
-        mockMvc.perform(post(PATH)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"usernames\":[\"@ana\"]}"))
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content("{\"usernames\":[\"@ana\"]}"))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(userService);
     }
@@ -85,18 +84,19 @@ class InternalUsernameLookupControllerHttpTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "{}",
-        "{\"usernames\":null}",
-        "{\"usernames\":[]}",
-        "{\"usernames\":\"@ana\"}",
-        "{\"usernames\":{\"a\":\"@ana\"}}",
-        "{\"usernames\":[\"\"]}",
-        "{\"usernames\":[\"  \"]}",
-        "{\"usernames\":[null]}",
-        "[\"@ana\"]",
-        "no-es-json"
-    })
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"usernames\":null}",
+                "{\"usernames\":[]}",
+                "{\"usernames\":\"@ana\"}",
+                "{\"usernames\":{\"a\":\"@ana\"}}",
+                "{\"usernames\":[\"\"]}",
+                "{\"usernames\":[\"  \"]}",
+                "{\"usernames\":[null]}",
+                "[\"@ana\"]",
+                "no-es-json"
+            })
     void bodyInvalidoRespondeBadRequestSinConsultarUsuarios(String body) throws Exception {
         mockMvc.perform(post(PATH)
                         .header("X-Internal-Api-Key", "test-internal-key")
@@ -121,7 +121,8 @@ class InternalUsernameLookupControllerHttpTest {
 
     @Test
     void diezUsernamesEsElLimiteAceptado() throws Exception {
-        List<String> usernames = IntStream.range(0, 10).mapToObj(index -> "@user" + index).toList();
+        List<String> usernames =
+                IntStream.range(0, 10).mapToObj(index -> "@user" + index).toList();
         given(userService.activeUsersByUsernames(usernames)).willReturn(List.of());
         String body = usernames.stream().map(name -> "\"" + name + "\"").collect(Collectors.joining(","));
 

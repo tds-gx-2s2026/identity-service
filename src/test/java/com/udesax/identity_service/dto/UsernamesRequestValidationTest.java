@@ -16,14 +16,16 @@ class UsernamesRequestValidationTest {
 
     @Test
     void aceptaHastaDiezUsernames() {
-        List<String> usernames = IntStream.range(0, 10).mapToObj(index -> "@user" + index).toList();
+        List<String> usernames =
+                IntStream.range(0, 10).mapToObj(index -> "@user" + index).toList();
 
         assertThat(validator.validate(new UsernamesRequest(usernames))).isEmpty();
     }
 
     @Test
     void rechazaMasDeDiezUsernames() {
-        List<String> usernames = IntStream.range(0, 11).mapToObj(index -> "@user" + index).toList();
+        List<String> usernames =
+                IntStream.range(0, 11).mapToObj(index -> "@user" + index).toList();
 
         assertThat(validator.validate(new UsernamesRequest(usernames))).isNotEmpty();
     }
@@ -36,8 +38,10 @@ class UsernamesRequestValidationTest {
 
     @Test
     void rechazaElementosNulosOVacios() {
-        assertThat(validator.validate(new UsernamesRequest(Arrays.asList("@ana", null)))).isNotEmpty();
-        assertThat(validator.validate(new UsernamesRequest(List.of("@ana", "")))).isNotEmpty();
+        assertThat(validator.validate(new UsernamesRequest(Arrays.asList("@ana", null))))
+                .isNotEmpty();
+        assertThat(validator.validate(new UsernamesRequest(List.of("@ana", ""))))
+                .isNotEmpty();
         assertThat(validator.validate(new UsernamesRequest(List.of("   ")))).isNotEmpty();
     }
 }
