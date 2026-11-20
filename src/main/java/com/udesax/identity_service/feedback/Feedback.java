@@ -2,6 +2,8 @@ package com.udesax.identity_service.feedback;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -40,4 +42,22 @@ public class Feedback {
 
     @Column(name = "sent_at")
     private Instant sentAt;
+
+    // #61: estado en la bandeja del backoffice. Lo cambian solo los UPDATE
+    // condicionales de FeedbackRepository; el default cubre los reportes nuevos.
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 8)
+    private FeedbackStatus status = FeedbackStatus.NEW;
+
+    @Column(name = "read_at")
+    private Instant readAt;
+
+    @Column(name = "read_by")
+    private UUID readBy;
+
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+
+    @Column(name = "resolved_by")
+    private UUID resolvedBy;
 }
