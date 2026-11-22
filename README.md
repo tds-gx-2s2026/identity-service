@@ -1057,3 +1057,27 @@ POST /users/me/feedback autenticado recibe content (no vacío, máximo 500), pla
 Configurar FEEDBACK_SUPPORT_RECIPIENTS como CSV de direcciones de soporte explícitamente autorizadas en GitHub Secrets. Vacío: se acepta y persiste el reporte pero su correo queda pendiente. No se infieren emails de usuarios admin. El scheduler reclama hasta 20 filas con SKIP LOCKED, cada 30 s, y reintenta fallos SMTP entre 30 s y 15 min. MAIL_CONNECTION_TIMEOUT_MS, MAIL_TIMEOUT_MS y MAIL_WRITE_TIMEOUT_MS valen 3000 por defecto. La entrega es al menos una vez; ante caída posterior a aceptación SMTP podría duplicarse, identificable por el ID del asunto. No registrar texto, emails ni cuerpos en telemetría.
 
 Destinatario autorizado por Fran el 16/11/2026 y configurado mediante GitHub Secrets. Falta desplegar y verificar recepción antes de cerrar. [Spec y ADR](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/specs/16-feedback.md).
+
+### Bandeja del backoffice (#61)
+
+Exige rol `MODERATOR` o `SUPERADMIN` (Spring Security, `/admin/**`) y además
+que el actor siga activo con ese rol en la base; si no, `403`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/admin/feedback?status=OPEN&page=0` | Reportes del más nuevo al más viejo, de a 20, `Cache-Control: no-store`. `status`: `OPEN` (default: `NEW` y `READ`, la bandeja principal), `RESOLVED` o `ALL`. `400` con un `status` o `page` inválidos. |
+| POST | `/admin/feedback/{id}/read` | `NEW` → `READ`; sigue en la bandeja principal. Idempotente para uno ya leído. `404` si no existe, `409` si ya está resuelto. |
+| POST | `/admin/feedback/{id}/resolve` | `NEW`/`READ` → `RESOLVED`; sale de la bandeja principal (si estaba sin leer, también queda leído). `404` si no existe, `409` si ya está resuelto. |
+
+La página es `{"items", "page", "size", "totalElements", "totalPages"}` y cada
+item trae `id`, `userId`, `username`, `userStatus`, `content`, `platform`,
+`appVersion`, `status`, `createdAt`, `readAt`, `resolvedAt` y `resolvedBy`.
+`username` es `null` si la cuenta se eliminó (no se expone el handle de una
+cuenta eliminada) y `userStatus` solo si la cuenta ya no existe.
+
+Flyway V16 agrega `status`, `read_at`, `read_by`, `resolved_at` y `resolved_by`
+a `feedback_reports`, con checks que impiden que estado y fechas diverjan. Leer
+y resolver son `UPDATE` condicionales sobre el estado: dos administradores que
+resuelven a la vez no se pisan y el segundo recibe `409`. Los reportes nunca se
+borran: `user_id` no tiene foreign key y la baja de cuenta es lógica, así que el
+reporte se conserva aunque el autor se bloquee o se elimine (CA.3 de #61).
