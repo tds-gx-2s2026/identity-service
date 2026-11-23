@@ -31,6 +31,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByUsernameNormalized(String usernameNormalized);
 
+    /** Resolución de menciones (udesa-x#108): una sola consulta para todo el lote. */
+    List<User> findAllByUsernameNormalizedInAndStatus(Collection<String> usernamesNormalized, AccountStatus status);
+
     Optional<User> findByPasswordResetToken(String passwordResetToken);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

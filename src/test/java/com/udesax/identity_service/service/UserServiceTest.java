@@ -170,6 +170,19 @@ class UserServiceTest {
     }
 
     @Test
+    void activeUsersByUsernamesNormalizaYResuelveElLoteEnUnaSolaConsultaDeCuentasActivas() {
+        User ana = user(UUID.randomUUID(), AccountStatus.ACTIVE);
+        when(userRepository.findAllByUsernameNormalizedInAndStatus(
+                        List.of("@ana_h", "@bruno", "@noexiste"), AccountStatus.ACTIVE))
+                .thenReturn(List.of(ana));
+
+        assertThat(userService.activeUsersByUsernames(List.of("@Ana_H", "BRUNO", "@ana_h", "@noexiste")))
+                .containsExactly(ana);
+        verify(userRepository)
+                .findAllByUsernameNormalizedInAndStatus(List.of("@ana_h", "@bruno", "@noexiste"), AccountStatus.ACTIVE);
+    }
+
+    @Test
     void activeUserConUsuarioInexistenteLanzaUserNotFound() {
         UUID userId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
