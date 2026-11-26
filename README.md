@@ -901,16 +901,28 @@ cada request. Spec:
   estados menos `DELETED`. Sin `q` lista todo. Si `q` es un UUID, busca esa
   cuenta por id exacto. Páginas numeradas de 20, con lo registrado más
   recientemente primero. Devuelve `{ items: [{ id, username, email,
-  displayName, role, status, createdAt }], page, size, totalElements, totalPages }`.
+  displayName, role, status, createdAt, lastLoginAt }], page, size, totalElements,
+  totalPages }`. `lastLoginAt` es la última conexión (ver "Última conexión") en
+  ISO-8601, o `null` si la cuenta no inició sesión desde que se empezó a registrar.
   Un `page` negativo o de 500 en adelante, no numérico, o un `q` de más de 320
   caracteres, devuelve `400`.
-- `GET /admin/users/{id}`: los campos del bloqueo más `createdAt`,
+- `GET /admin/users/{id}`: los campos del bloqueo más `createdAt`, `lastLoginAt`,
   `followersCount` y `postsCount`. Los contadores los aporta social-service
   (`GET /internal/users/{id}/follow-counts`, follows aceptados) y post-service
   (`GET /internal/users/{id}/posts-count`, originales y respuestas sin borrar),
   con `X-Internal-Api-Key`, en paralelo. Si uno de los dos no responde, el
   detalle llega igual y ese contador viene en `null`. Una cuenta inexistente o eliminada devuelve
   `404`.
+
+#### Última conexión (#172)
+
+`users.last_login_at` (V17, nullable, sin backfill) guarda el último inicio de
+sesión exitoso: lo escriben `POST /auth/login`, `POST /auth/admin/login` y el
+cambio de la contraseña temporal (#50), que también abre una sesión. No la tocan
+los intentos fallidos, las cuentas que reciben `403` (suspendida, en revisión, sin
+verificar, contraseña temporal pendiente o rol sin acceso al Backoffice) ni
+`POST /auth/refresh`, que rota tokens de una sesión ya abierta. Las cuentas que
+no volvieron a entrar desde este cambio la tienen en `null`.
 
 ### Creación de administradores (#50)
 

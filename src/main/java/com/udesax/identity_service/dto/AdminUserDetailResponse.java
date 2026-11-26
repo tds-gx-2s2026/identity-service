@@ -9,8 +9,8 @@ import java.util.UUID;
 
 /**
  * Detalle de usuario del Backoffice (#53/#160): los datos de {@link AdminUserResponse}
- * mas la fecha de registro y los contadores. Un contador en null significa que el
- * servicio que lo aporta no respondio.
+ * mas la fecha de registro, la ultima conexion (#172) y los contadores. Un contador
+ * en null significa que el servicio que lo aporta no respondio.
  */
 public record AdminUserDetailResponse(
         UUID id,
@@ -20,6 +20,7 @@ public record AdminUserDetailResponse(
         Role role,
         AccountStatus status,
         Instant createdAt,
+        Instant lastLoginAt,
         String suspensionReason,
         Instant suspendedAt,
         UUID suspendedBy,
@@ -36,6 +37,7 @@ public record AdminUserDetailResponse(
                 user.getRole(),
                 user.getStatus(),
                 user.getCreatedAt(),
+                user.getLastLoginAt(),
                 user.getSuspensionReason(),
                 user.getSuspendedAt(),
                 user.getSuspendedBy(),

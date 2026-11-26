@@ -188,6 +188,57 @@ class AdminUserSearchIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void elBuscadorMuestraLaUltimaConexionSoloDeLoginsExitosos() throws Exception {
+        // #172 CA.1: /auth/login y /auth/admin/login exitosos la registran; un
+        // intento fallido o un refresh no la tocan, y quien nunca entró queda en null.
+        User conectada = newUser("conectada@udesa.edu.ar", "@conectada", Role.USER, AccountStatus.ACTIVE);
+        User fallida = newUser("fallida@udesa.edu.ar", "@fallida", Role.USER, AccountStatus.ACTIVE);
+        Instant before = Instant.now();
+        String refreshToken = JsonPath.read(loginBody("/auth/login", conectada, PASSWORD), "$.refreshToken");
+        mvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"" + fallida.getEmail() + "\",\"password\":\"Incorrecta123\"}"))
+                .andExpect(status().isUnauthorized());
+        String token = login(moderator);
+        Instant afterLogins = Instant.now();
+        Instant conectadaAt = lastLoginAt(conectada);
+
+        mvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isOk());
+        String body = search(get("/admin/users"), token);
+
+        assertThat(conectadaAt).isBetween(before.minusSeconds(1), afterLogins.plusSeconds(1));
+        assertThat(lastLoginAt(conectada)).isEqualTo(conectadaAt); // el refresh no la movió
+        assertThat(Instant.parse(lastLoginInPage(body, conectada))).isEqualTo(conectadaAt);
+        assertThat(lastLoginInPage(body, fallida)).isNull();
+        assertThat(lastLoginInPage(body, moderator)).isNotNull();
+    }
+
+    private Instant lastLoginAt(User user) {
+        java.sql.Timestamp at = jdbcTemplate.queryForObject(
+                "SELECT last_login_at FROM users WHERE id = ?", java.sql.Timestamp.class, user.getId());
+        return at == null ? null : at.toInstant();
+    }
+
+    private String lastLoginInPage(String body, User user) {
+        List<String> values = JsonPath.read(body, "$.items[?(@.id == '" + user.getId() + "')].lastLoginAt");
+        assertThat(values).hasSize(1);
+        return values.get(0);
+    }
+
+    private String loginBody(String path, User user, String password) throws Exception {
+        return mvc.perform(post(path)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"" + user.getEmail() + "\",\"password\":\"" + password + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+    }
+
     private String search(MockHttpServletRequestBuilder request, String token) throws Exception {
         return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())

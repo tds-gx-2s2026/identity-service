@@ -86,6 +86,10 @@ public class User {
     @Column(name = "admin_locked_until")
     private Instant adminLockedUntil;
 
+    /** Último inicio de sesión exitoso (#172); null si no entró desde que se registra. */
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
     @Column(name = "must_change_password", nullable = false)
     private boolean mustChangePassword = false;
 

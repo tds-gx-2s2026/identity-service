@@ -85,10 +85,7 @@ public class AuthService {
         // 7. éxito: resetear contador/lock y emitir tokens
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
-        userRepository.save(user);
-
-        AuthSession session = authSessionService.create(user);
-        return issueTokens(user, session.getId());
+        return startSession(user);
     }
 
     @Transactional(
@@ -102,9 +99,7 @@ public class AuthService {
     public TokenPair adminLogin(String identifier, String rawPassword) {
         User user = verifyAdminCredentials(identifier, rawPassword);
         requireNoPendingPasswordChange(user);
-
-        AuthSession session = authSessionService.create(user);
-        return issueTokens(user, session.getId());
+        return startSession(user);
     }
 
     /**
@@ -143,10 +138,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setMustChangePassword(false);
         user.setTemporaryPasswordExpiresAt(null);
-        userRepository.save(user);
-
-        AuthSession session = authSessionService.create(user);
-        return issueTokens(user, session.getId());
+        return startSession(user);
     }
 
     /**
@@ -289,6 +281,17 @@ public class AuthService {
         }
         userRepository.save(user);
         return justLocked;
+    }
+
+    /**
+     * Inicio de sesión exitoso (app, Backoffice o cambio de la temporal): registra
+     * la última conexión (#172) y abre una sesión nueva. El refresh no pasa por acá.
+     */
+    private TokenPair startSession(User user) {
+        user.setLastLoginAt(Instant.now());
+        userRepository.save(user);
+        AuthSession session = authSessionService.create(user);
+        return issueTokens(user, session.getId());
     }
 
     private TokenPair issueTokens(User user, UUID sessionId) {

@@ -268,8 +268,10 @@ class AdminUserControllerTest {
         authenticatedAs(Role.MODERATOR);
         User user = target(AccountStatus.SUSPENDED);
         user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
+        user.setLastLoginAt(Instant.parse("2026-11-20T09:30:00Z"));
+        User neverLoggedIn = target(AccountStatus.ACTIVE);
         when(adminUserService.search(ADMIN_ID, "ana", 1))
-                .thenReturn(new PageImpl<>(List.of(user), PageRequest.of(1, 20), 21));
+                .thenReturn(new PageImpl<>(List.of(user, neverLoggedIn), PageRequest.of(1, 20), 22));
 
         mvc.perform(get("/admin/users")
                         .param("q", "ana")
@@ -282,10 +284,14 @@ class AdminUserControllerTest {
                 .andExpect(jsonPath("$.items[0].role").value("USER"))
                 .andExpect(jsonPath("$.items[0].status").value("SUSPENDED"))
                 .andExpect(jsonPath("$.items[0].createdAt").value("2026-08-13T15:04:05Z"))
+                // #172: última conexión en ISO-8601, o null si nunca inició sesión desde que se registra
+                .andExpect(jsonPath("$.items[0].lastLoginAt").value("2026-11-20T09:30:00Z"))
+                .andExpect(jsonPath("$.items[1].lastLoginAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.items[1]").value(org.hamcrest.Matchers.hasKey("lastLoginAt")))
                 .andExpect(jsonPath("$.items[0].passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.page").value(1))
                 .andExpect(jsonPath("$.size").value(20))
-                .andExpect(jsonPath("$.totalElements").value(21))
+                .andExpect(jsonPath("$.totalElements").value(22))
                 .andExpect(jsonPath("$.totalPages").value(2));
     }
 
@@ -318,6 +324,7 @@ class AdminUserControllerTest {
         authenticatedAs(Role.MODERATOR);
         User user = target(AccountStatus.ACTIVE);
         user.setCreatedAt(Instant.parse("2026-08-13T15:04:05Z"));
+        user.setLastLoginAt(Instant.parse("2026-11-20T09:30:00Z"));
         when(adminUserService.detail(ADMIN_ID, TARGET_ID)).thenReturn(new AdminUserDetail(user, 7L, null));
 
         mvc.perform(get("/admin/users/{id}", TARGET_ID).header(HttpHeaders.AUTHORIZATION, "Bearer t"))
@@ -325,6 +332,7 @@ class AdminUserControllerTest {
                 .andExpect(jsonPath("$.id").value(TARGET_ID.toString()))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.createdAt").value("2026-08-13T15:04:05Z"))
+                .andExpect(jsonPath("$.lastLoginAt").value("2026-11-20T09:30:00Z"))
                 .andExpect(jsonPath("$.followersCount").value(7))
                 // Post no respondio: el contador viaja en null y el Backoffice muestra "No disponible".
                 .andExpect(jsonPath("$.postsCount").value(org.hamcrest.Matchers.nullValue()))

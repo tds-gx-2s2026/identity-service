@@ -97,6 +97,7 @@ class AuthServiceTest {
                 .isInstanceOf(InvalidCredentialsException.class);
 
         assertThat(user.getFailedLoginAttempts()).isEqualTo(1);
+        assertThat(user.getLastLoginAt()).isNull(); // #172: un intento fallido no es una conexión
         verify(userRepository).save(user);
     }
 
@@ -136,6 +137,7 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.login("ana@udesa.edu.ar", "Password123"))
                 .isInstanceOf(AccountSuspendedException.class);
+        assertThat(user.getLastLoginAt()).isNull();
     }
 
     @Test
@@ -163,6 +165,7 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.login("ana@udesa.edu.ar", "Password123"))
                 .isInstanceOf(EmailNotVerifiedException.class);
+        assertThat(user.getLastLoginAt()).isNull();
     }
 
     @Test
@@ -177,12 +180,15 @@ class AuthServiceTest {
         when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
         when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
 
+        Instant before = Instant.now();
         TokenPair pair = authService.login("ana@udesa.edu.ar", "Password123");
 
         assertThat(pair.accessToken()).isEqualTo("access-jwt");
         assertThat(pair.refreshToken()).isEqualTo("refresh-tok");
         assertThat(user.getFailedLoginAttempts()).isZero();
         assertThat(user.getLockedUntil()).isNull();
+        // #172 CA.1: el login exitoso registra la última conexión
+        assertThat(user.getLastLoginAt()).isBetween(before, Instant.now());
         verify(userRepository).save(user);
     }
 
@@ -344,6 +350,7 @@ class AuthServiceTest {
 
         assertThat(user.getAdminFailedLoginAttempts()).isZero();
         assertThat(user.getAdminLockedUntil()).isNull();
+        assertThat(user.getLastLoginAt()).isNull(); // 403: no hubo sesión
     }
 
     @Test
@@ -368,6 +375,7 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.login("ana@udesa.edu.ar", "Password123"))
                 .isInstanceOf(AccountUnderReviewException.class);
+        assertThat(user.getLastLoginAt()).isNull();
     }
 
     @Test
@@ -418,12 +426,15 @@ class AuthServiceTest {
         when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
         when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
 
+        Instant before = Instant.now();
         TokenPair pair = authService.adminLogin("ana@udesa.edu.ar", "Password123");
 
         assertThat(pair.accessToken()).isEqualTo("access-jwt");
         assertThat(pair.refreshToken()).isEqualTo("refresh-tok");
         assertThat(user.getAdminFailedLoginAttempts()).isZero();
         assertThat(user.getAdminLockedUntil()).isNull();
+        // #172: el login del Backoffice también cuenta como conexión
+        assertThat(user.getLastLoginAt()).isBetween(before, Instant.now());
     }
 
     @Test
@@ -459,6 +470,9 @@ class AuthServiceTest {
         assertThat(pair.accessToken()).isEqualTo("nuevo-access");
         assertThat(pair.refreshToken()).isEqualTo("nuevo-refresh");
         verify(refreshTokenService).consume("old-refresh");
+        // #172: rotar el refresh no es iniciar sesión
+        assertThat(user.getLastLoginAt()).isNull();
+        verify(userRepository, never()).save(any(User.class));
     }
 
     @Test
@@ -554,6 +568,7 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.adminLogin("ana@udesa.edu.ar", "Temporal1234abcd"))
                 .isInstanceOf(PasswordChangeRequiredException.class);
         verify(authSessionService, never()).create(any());
+        assertThat(user.getLastLoginAt()).isNull();
     }
 
     @Test
@@ -592,10 +607,13 @@ class AuthServiceTest {
         when(jwtService.generateAccessToken(user, sessionId)).thenReturn("access-jwt");
         when(refreshTokenService.issue(user, sessionId)).thenReturn("refresh-tok");
 
+        Instant before = Instant.now();
         TokenPair pair = authService.changeTemporaryPassword(
                 "ana@udesa.edu.ar", "Temporal1234abcd", "NuevaClave123", "NuevaClave123");
 
         assertThat(pair.accessToken()).isEqualTo("access-jwt");
+        // #172: el cambio de la temporal abre una sesión, así que también es una conexión
+        assertThat(user.getLastLoginAt()).isBetween(before, Instant.now());
         assertThat(user.getPasswordHash()).isEqualTo("hash-nuevo");
         assertThat(user.isMustChangePassword()).isFalse();
         assertThat(user.getTemporaryPasswordExpiresAt()).isNull();
