@@ -9,6 +9,8 @@ PostgreSQL con Docker Compose siguiendo esta guia. En el entorno desplegado
 (EKS, namespace `tds-group-2`) la base es PostgreSQL en Amazon RDS; ver
 [Despliegue en Kubernetes](#despliegue-en-kubernetes).
 
+Las reglas para trabajar en el repo están en [AGENTS.md](AGENTS.md).
+
 ## Como levantar el proyecto localmente
 
 ### Requisitos
