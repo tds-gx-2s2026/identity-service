@@ -15,6 +15,7 @@ jobs:
   lint:
     name: Lint + format
     runs-on: [self-hosted, tds]
+    timeout-minutes: 30
     env:
       MAVEN_CACHE: ${{ github.workspace }}/.m2-cache
     steps:
@@ -39,6 +40,7 @@ jobs:
   unit:
     name: Unit tests + coverage gate
     runs-on: [self-hosted, tds]
+    timeout-minutes: 30
     env:
       # Ruta del host donde cae el repo Maven, para que actions/cache la persista
       # entre corridas (compose la monta en /root/.m2 dentro del contenedor).
@@ -128,6 +130,7 @@ jobs:
     needs: unit
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, tds]
+    timeout-minutes: 30
     permissions:
       contents: write
     concurrency:
@@ -159,6 +162,7 @@ jobs:
   integration:
     name: Integration tests
     runs-on: [self-hosted, tds]
+    timeout-minutes: 30
     env:
       MAVEN_CACHE: ${{ github.workspace }}/.m2-cache
     steps:
